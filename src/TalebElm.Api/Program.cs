@@ -64,6 +64,14 @@ builder.Services.AddSwaggerGen(options =>
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApplication();
 
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("StudentOnly", policy =>
+    {
+        policy.RequireRole(UserRole.Student.ToString());
+    });
+});
+
 var app = builder.Build();
 
 // Enable Swagger only in the Development environment.
