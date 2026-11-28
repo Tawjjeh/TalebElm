@@ -10,6 +10,7 @@ namespace TalebElm.Application.Services.Abstraction
             int page = 1,
             int pageSize = 20,
             CancellationToken cancellationToken = default);
+        Task<TrackDetailResponse> GetByIdAsync(Guid trackId, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Updates a track's name and description. Only <c>Draft</c> tracks can
