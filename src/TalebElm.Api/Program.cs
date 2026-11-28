@@ -62,6 +62,10 @@ builder.Services.AddAuthorization(options =>
 {
     // No authentication scheme is registered yet; controllers still return 401
     // themselves when the claim is missing or malformed.
+    options.AddPolicy("StudentOnly", policy =>
+    {
+        policy.RequireRole(UserRole.Student.ToString());
+    });
     options.AddPolicy("AdminOnly", policy => policy.RequireRole(UserRole.Admin.ToString()));
 });
 

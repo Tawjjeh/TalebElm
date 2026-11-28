@@ -342,7 +342,7 @@ public class ExamServiceTests
 
         Assert.Equal(3, result.Options.Count);
         Assert.Equal(3, question.Options.Count);
-        Assert.Single(question.Options.Where(o => o.IsCorrect));
+        Assert.Single(question.Options, o => o.IsCorrect);
         _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -396,7 +396,7 @@ public class ExamServiceTests
 
         Assert.Equal(2, result.Options.Count);
         Assert.Equal(2, question.Options.Count);
-        Assert.Single(question.Options.Where(o => o.IsCorrect));
+        Assert.Single(question.Options, o => o.IsCorrect);
         _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
