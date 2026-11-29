@@ -1,7 +1,10 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using TalebElm.Domain.Entities;
+using TalebElm.Domain.Enums;
+using TalebElm.Infrastructure.Persistence.Repositories;
 using TalebElm.Tests.Infrastructure;
 
 namespace TalebElm.Tests.UnitTests;
@@ -120,4 +123,72 @@ public class UserExternalAccountConfigurationTests : SqliteTestBase
         Assert.NotNull(checkConstraint);
         Assert.Equal("length(trim(Handle)) > 0", checkConstraint.Sql);
     }
+
+    [Fact]
+    public async Task SaveChangesAsync_CaseVariantVerifiedHandle_ThrowsUniqueViolation()
+    {
+        var (user1, user2) = await AddTwoUsersAsync();
+
+        DbContext.UserExternalAccounts.Add(NewAccount(user1.Id, "tourist", AccountVerificationStatus.Verified));
+        await SaveChangesAsync();
+        ClearTracker();
+
+        DbContext.UserExternalAccounts.Add(NewAccount(user2.Id, "Tourist", AccountVerificationStatus.Verified));
+
+        var ex = await Assert.ThrowsAsync<DbUpdateException>(() => SaveChangesAsync());
+
+        var sqliteEx = Assert.IsType<SqliteException>(ex.InnerException);
+        Assert.Equal(2067, sqliteEx.SqliteExtendedErrorCode);
+    }
+
+    [Fact]
+    public async Task SaveChangesAsync_PendingAndVerifiedCaseVariantHandle_Coexist()
+    {
+        var (user1, user2) = await AddTwoUsersAsync();
+
+        DbContext.UserExternalAccounts.Add(NewAccount(user1.Id, "Tourist", AccountVerificationStatus.Pending));
+        DbContext.UserExternalAccounts.Add(NewAccount(user2.Id, "tourist", AccountVerificationStatus.Verified));
+        await SaveChangesAsync();
+        ClearTracker();
+
+        Assert.Equal(2, await DbContext.UserExternalAccounts.CountAsync());
+    }
+
+    [Fact]
+    public async Task GetByPlatformAndHandleAsync_DifferentCase_ReturnsRow()
+    {
+        var (user1, _) = await AddTwoUsersAsync();
+        var account = NewAccount(user1.Id, "tourist", AccountVerificationStatus.Verified);
+        DbContext.UserExternalAccounts.Add(account);
+        await SaveChangesAsync();
+        ClearTracker();
+
+        var repository = new UserExternalAccountRepository(DbContext);
+
+        var result = await repository.GetByPlatformAndHandleAsync(ExternalPlatform.Codeforces, "TOURIST");
+
+        Assert.NotNull(result);
+        Assert.Equal(account.Id, result.Id);
+        Assert.Equal("tourist", result.Handle);
+    }
+
+    private async Task<(User, User)> AddTwoUsersAsync()
+    {
+        var user1 = new User { Name = "Learner 1", Email = "learner1@test.com", PasswordHash = "hash-1", JoinedAt = DateTime.UtcNow };
+        var user2 = new User { Name = "Learner 2", Email = "learner2@test.com", PasswordHash = "hash-2", JoinedAt = DateTime.UtcNow };
+        DbContext.Users.AddRange(user1, user2);
+        await SaveChangesAsync();
+        ClearTracker();
+        return (user1, user2);
+    }
+
+    private static UserExternalAccount NewAccount(Guid userId, string handle, AccountVerificationStatus status) =>
+        new()
+        {
+            UserId = userId,
+            Platform = ExternalPlatform.Codeforces,
+            Handle = handle,
+            Status = status,
+            VerifiedAtUtc = status == AccountVerificationStatus.Verified ? DateTime.UtcNow : null
+        };
 }
