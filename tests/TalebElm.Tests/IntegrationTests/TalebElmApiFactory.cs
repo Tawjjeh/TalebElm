@@ -2,8 +2,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using TalebElm.Domain.Entities;
 using TalebElm.Domain.Enums;
 using TalebElm.Infrastructure.Persistence;
@@ -35,11 +35,9 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
     }
 
     /// <summary>
-    /// A published Track with one Module, seeded once per factory instance.
+    /// A published Track with one Module, seeded when the host is created.
     /// </summary>
-    public Guid PublishedTrackId => _publishedTrackId != Guid.Empty
-        ? _publishedTrackId
-        : _publishedTrackId = SeedPublishedTrack();
+    public Guid PublishedTrackId => _publishedTrackId;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -52,9 +50,16 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Jwt:ClockSkewSeconds", "0");
     }
 
-    private Guid SeedPublishedTrack()
+    protected override IHost CreateHost(IHostBuilder builder)
     {
-        using var scope = Services.CreateScope();
+        var host = base.CreateHost(builder);
+        SeedDatabase(host.Services);
+        return host;
+    }
+
+    private void SeedDatabase(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         db.Database.EnsureCreated();
 
@@ -74,7 +79,7 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
         });
         db.SaveChanges();
 
-        return track.Id;
+        _publishedTrackId = track.Id;
     }
 
     protected override void Dispose(bool disposing)

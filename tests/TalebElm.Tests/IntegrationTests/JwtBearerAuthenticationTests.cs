@@ -1,9 +1,5 @@
-using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
-using System.Security.Claims;
-using System.Text;
-using Microsoft.IdentityModel.Tokens;
 using TalebElm.Domain.Enums;
 
 namespace TalebElm.Tests.IntegrationTests;
@@ -39,12 +35,7 @@ public class JwtBearerAuthenticationTests : IClassFixture<TalebElmApiFactory>
             $"/api/tracks/{_factory.PublishedTrackId}");
         request.Headers.Authorization = new AuthenticationHeaderValue(
             "Bearer",
-            CreateToken(
-                claims:
-                [
-                    new Claim(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString()),
-                    new Claim(ClaimTypes.Role, UserRole.Student.ToString())
-                ]));
+            TestJwtTokenFactory.Create(role: UserRole.Student));
 
         using var response = await client.SendAsync(request);
 
@@ -60,13 +51,7 @@ public class JwtBearerAuthenticationTests : IClassFixture<TalebElmApiFactory>
             $"/api/tracks/{_factory.PublishedTrackId}");
         request.Headers.Authorization = new AuthenticationHeaderValue(
             "Bearer",
-            CreateToken(
-                expires: DateTime.UtcNow.AddMinutes(-5),
-                claims:
-                [
-                    new Claim(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString()),
-                    new Claim(ClaimTypes.Role, UserRole.Student.ToString())
-                ]));
+            TestJwtTokenFactory.Create(expires: DateTime.UtcNow.AddMinutes(-5)));
 
         using var response = await client.SendAsync(request);
 
@@ -82,36 +67,10 @@ public class JwtBearerAuthenticationTests : IClassFixture<TalebElmApiFactory>
             $"/api/tracks/{_factory.PublishedTrackId}");
         request.Headers.Authorization = new AuthenticationHeaderValue(
             "Bearer",
-            CreateToken(
-                issuer: "AnotherIssuer",
-                claims:
-                [
-                    new Claim(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString()),
-                    new Claim(ClaimTypes.Role, UserRole.Student.ToString())
-                ]));
+            TestJwtTokenFactory.Create(issuer: "AnotherIssuer"));
 
         using var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-    }
-
-    private static string CreateToken(
-        string issuer = TalebElmApiFactory.JwtIssuer,
-        string audience = TalebElmApiFactory.JwtAudience,
-        DateTime? expires = null,
-        params Claim[] claims)
-    {
-        var key = new SymmetricSecurityKey(
-            Encoding.UTF8.GetBytes(TalebElmApiFactory.JwtKey));
-        var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
-        var token = new JwtSecurityToken(
-            issuer: issuer,
-            audience: audience,
-            claims: claims,
-            expires: expires ?? DateTime.UtcNow.AddMinutes(5),
-            signingCredentials: credentials);
-
-        return new JwtSecurityTokenHandler().WriteToken(token);
     }
 }
