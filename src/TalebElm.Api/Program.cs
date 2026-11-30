@@ -72,6 +72,9 @@ builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("StudentOnly", policy =>
         policy.RequireRole(UserRole.Student.ToString(), UserRole.Admin.ToString()));
+
+    options.AddPolicy("AdminOnly", policy =>
+        policy.RequireRole(UserRole.Admin.ToString()));
 });
 
 var app = builder.Build();
