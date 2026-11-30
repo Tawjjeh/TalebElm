@@ -25,6 +25,7 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
     private readonly string _connectionString;
     private readonly SqliteConnection _keepAlive;
     private Guid _publishedTrackId;
+    private Guid _draftTrackId;
 
     public TalebElmApiFactory()
     {
@@ -38,6 +39,11 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
     /// A published Track with one Module, seeded when the host is created.
     /// </summary>
     public Guid PublishedTrackId => _publishedTrackId;
+
+    /// <summary>
+    /// A draft Track with one Module, seeded when the host is created.
+    /// </summary>
+    public Guid DraftTrackId => _draftTrackId;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -77,9 +83,24 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
             Summary = "First module",
             Order = 1
         });
+        var draftTrack = new Track
+        {
+            Name = "Draft track",
+            Description = "Draft track",
+            Status = TrackStatus.Draft
+        };
+        db.Tracks.Add(draftTrack);
+        db.Modules.Add(new Module
+        {
+            Track = draftTrack,
+            Title = "Draft module",
+            Summary = "First module",
+            Order = 1
+        });
         db.SaveChanges();
 
         _publishedTrackId = track.Id;
+        _draftTrackId = draftTrack.Id;
     }
 
     protected override void Dispose(bool disposing)
