@@ -6,6 +6,7 @@ using TalebElm.Application;
 using TalebElm.Application.DTOs;
 using TalebElm.Domain.Enums;
 using TalebElm.Infrastructure;
+using TalebElm.Infrastructure.Authentication;
 using TalebElm.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -54,6 +55,13 @@ builder.Services.AddSwaggerGen(options =>
             [new OpenApiSecuritySchemeReference("Bearer", document)] = []
         });
 });
+
+// JWT options configuration binding
+builder.Services
+    .AddOptions<JwtOptions>()
+    .Bind(builder.Configuration.GetSection(JwtOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
 
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApplication();
