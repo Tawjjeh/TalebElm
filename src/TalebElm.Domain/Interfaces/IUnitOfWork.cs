@@ -17,6 +17,8 @@ public interface IUnitOfWork
     IUserProblemCompletionRepository UserProblemCompletions { get; }
     IGitHubTaskRepository GitHubTasks { get; }
     ITaskVersionRepository TaskVersions { get; }
+    IUserMilestoneProgressRepository UserMilestoneProgresses { get; }
+    IProjectMilestoneRepository ProjectMilestones { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 
     /// <summary>
