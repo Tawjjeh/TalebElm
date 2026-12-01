@@ -70,12 +70,6 @@ builder.Services.AddJwtBearerAuthentication();
 
 builder.Services.AddAuthorization(options =>
 {
-    // No authentication scheme is registered yet; controllers still return 401
-    // themselves when the claim is missing or malformed.
-    options.AddPolicy("StudentOnly", policy =>
-
-builder.Services.AddAuthorization(options =>
-{
     options.AddPolicy("StudentOnly", policy =>
     {
         policy.RequireRole(UserRole.Student.ToString());
@@ -86,7 +80,6 @@ builder.Services.AddAuthorization(options =>
         policy.RequireRole(UserRole.Admin.ToString());
     });
 });
-
 
 var app = builder.Build();
 
