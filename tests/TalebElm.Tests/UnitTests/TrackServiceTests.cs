@@ -7,6 +7,7 @@ using TalebElm.Domain.Enums;
 using TalebElm.Domain.Interfaces;
 using TalebElm.Application.Services.Concrete;
 using NotFoundException = TalebElm.Domain.Exceptions.NotFoundException;
+using DomainValidationException = TalebElm.Domain.Exceptions.ValidationException;
 
 namespace TalebElm.Tests.UnitTests;
 
@@ -340,5 +341,137 @@ public class TrackServiceTests
 
         _unitOfWork.Verify(u => u.Tracks.GetByIdAsync(trackId, cts.Token), Times.Once);
         _unitOfWork.Verify(u => u.Modules.GetByTrackIdAsync(trackId, cts.Token), Times.Once);
+    }
+
+    [Fact]
+    public async Task PublishAsync_WhenDraftTrackHasModules_PublishesAndSaves()
+    {
+        var trackId = Guid.NewGuid();
+        var track = new Track { Id = trackId, Status = TrackStatus.Draft };
+
+        _unitOfWork
+            .Setup(u => u.Tracks.GetByIdAsync(trackId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(track);
+        _unitOfWork
+            .Setup(u => u.Modules.GetByTrackIdAsync(trackId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Module { Title = "Module 1", Summary = "First", Order = 1 }]);
+
+        await _sut.PublishAsync(trackId);
+
+        Assert.Equal(TrackStatus.Published, track.Status);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task PublishAsync_WhenDraftTrackHasNoModules_ThrowsDomainValidationException()
+    {
+        var trackId = Guid.NewGuid();
+        var track = new Track { Id = trackId, Status = TrackStatus.Draft };
+
+        _unitOfWork
+            .Setup(u => u.Tracks.GetByIdAsync(trackId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(track);
+        _unitOfWork
+            .Setup(u => u.Modules.GetByTrackIdAsync(trackId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
+        await Assert.ThrowsAsync<DomainValidationException>(() => _sut.PublishAsync(trackId));
+
+        Assert.Equal(TrackStatus.Draft, track.Status);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task PublishAsync_WhenArchivedTrack_Republishes()
+    {
+        var trackId = Guid.NewGuid();
+        var track = new Track { Id = trackId, Status = TrackStatus.Archived };
+
+        _unitOfWork
+            .Setup(u => u.Tracks.GetByIdAsync(trackId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(track);
+
+        await _sut.PublishAsync(trackId);
+
+        Assert.Equal(TrackStatus.Published, track.Status);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task PublishAsync_WhenTrackIsAlreadyPublished_ThrowsDomainValidationException()
+    {
+        var trackId = Guid.NewGuid();
+        var track = new Track { Id = trackId, Status = TrackStatus.Published };
+
+        _unitOfWork
+            .Setup(u => u.Tracks.GetByIdAsync(trackId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(track);
+
+        await Assert.ThrowsAsync<DomainValidationException>(() => _sut.PublishAsync(trackId));
+
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task PublishAsync_WhenTrackIsMissing_ThrowsNotFoundException()
+    {
+        var trackId = Guid.NewGuid();
+
+        _unitOfWork
+            .Setup(u => u.Tracks.GetByIdAsync(trackId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Track?)null);
+
+        await Assert.ThrowsAsync<NotFoundException>(() => _sut.PublishAsync(trackId));
+
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ArchiveAsync_WhenPublishedTrack_ArchivesAndSaves()
+    {
+        var trackId = Guid.NewGuid();
+        var track = new Track { Id = trackId, Status = TrackStatus.Published };
+
+        _unitOfWork
+            .Setup(u => u.Tracks.GetByIdAsync(trackId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(track);
+
+        await _sut.ArchiveAsync(trackId);
+
+        Assert.Equal(TrackStatus.Archived, track.Status);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(TrackStatus.Draft)]
+    [InlineData(TrackStatus.Archived)]
+    public async Task ArchiveAsync_WhenTrackIsNotPublished_ThrowsDomainValidationException(
+        TrackStatus status)
+    {
+        var trackId = Guid.NewGuid();
+        var track = new Track { Id = trackId, Status = status };
+
+        _unitOfWork
+            .Setup(u => u.Tracks.GetByIdAsync(trackId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(track);
+
+        await Assert.ThrowsAsync<DomainValidationException>(() => _sut.ArchiveAsync(trackId));
+
+        Assert.Equal(status, track.Status);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ArchiveAsync_WhenTrackIsMissing_ThrowsNotFoundException()
+    {
+        var trackId = Guid.NewGuid();
+
+        _unitOfWork
+            .Setup(u => u.Tracks.GetByIdAsync(trackId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Track?)null);
+
+        await Assert.ThrowsAsync<NotFoundException>(() => _sut.ArchiveAsync(trackId));
+
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 }
