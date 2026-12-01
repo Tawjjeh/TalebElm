@@ -36,7 +36,7 @@ public static class DependencyInjection
         services.AddScoped<IProgressionService, ProgressionService>();
         services.AddScoped<IGitHubTaskAdminService, GitHubTaskAdminService>();
         services.AddScoped<IModuleProblemService, ModuleProblemService>();
-        services.AddScoped<ICapstoneVerificationService, CapstoneVerificationService>();
+        //services.AddScoped<ICapstoneVerificationService, CapstoneVerificationService>(); // Register `TaskVerificationService` frist
 
         return services;
     }
