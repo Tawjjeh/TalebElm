@@ -24,6 +24,7 @@ public static class DependencyInjection
         services.AddScoped<ITrackEnrollmentService, TrackEnrollmentService>();
         services.AddScoped<IResourceHubReadService, ResourceHubReadService>();
         services.AddScoped<ICodeforcesChallengeService, CodeforcesChallengeService>();
+        services.AddScoped<ICapstoneVerificationService, CapstoneVerificationService>();
 
         return services;
     }
