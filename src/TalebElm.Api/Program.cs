@@ -1,11 +1,13 @@
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
+using TalebElm.Api.Authentication;
 using TalebElm.Api.Middlewares;
 using TalebElm.Application;
 using TalebElm.Application.DTOs;
 using TalebElm.Domain.Enums;
 using TalebElm.Infrastructure;
+using TalebElm.Infrastructure.Authentication;
 using TalebElm.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -55,19 +57,36 @@ builder.Services.AddSwaggerGen(options =>
         });
 });
 
+// JWT options configuration binding
+builder.Services
+    .AddOptions<JwtOptions>()
+    .Bind(builder.Configuration.GetSection(JwtOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApplication();
+builder.Services.AddJwtBearerAuthentication();
 
 builder.Services.AddAuthorization(options =>
 {
     // No authentication scheme is registered yet; controllers still return 401
     // themselves when the claim is missing or malformed.
     options.AddPolicy("StudentOnly", policy =>
+
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("StudentOnly", policy =>
     {
         policy.RequireRole(UserRole.Student.ToString());
     });
-    options.AddPolicy("AdminOnly", policy => policy.RequireRole(UserRole.Admin.ToString()));
+
+    options.AddPolicy("AdminOnly", policy =>
+    {
+        policy.RequireRole(UserRole.Admin.ToString());
+    });
 });
+
 
 var app = builder.Build();
 
@@ -86,6 +105,7 @@ if (app.Environment.IsDevelopment())
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
