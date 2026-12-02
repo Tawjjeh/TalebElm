@@ -95,4 +95,50 @@ public class TracksController(
     public IActionResult Post([FromBody] CreateTrackRequest request)
         => throw new NotImplementedException(
             "Creating a track via this endpoint is not implemented yet.");
+
+    /// <summary>
+    /// Publishes a draft or archived track.
+    /// </summary>
+    /// <param name="trackId">The unique identifier of the track.</param>
+    /// <param name="ct">Cancels the request.</param>
+    /// <response code="200">The track is published.</response>
+    /// <response code="400">The track has no modules or cannot be published from its current status.</response>
+    /// <response code="401">The caller is not authenticated.</response>
+    /// <response code="403">The caller is not an admin.</response>
+    /// <response code="404">The track does not exist.</response>
+    [HttpPatch("{trackId:guid}/publish")]
+    [Authorize(Policy = "AdminOnly")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Publish(Guid trackId, CancellationToken ct = default)
+    {
+        await trackService.PublishAsync(trackId, ct);
+        return Ok();
+    }
+
+    /// <summary>
+    /// Archives a published track.
+    /// </summary>
+    /// <param name="trackId">The unique identifier of the track.</param>
+    /// <param name="ct">Cancels the request.</param>
+    /// <response code="200">The track is archived.</response>
+    /// <response code="400">The track is not published.</response>
+    /// <response code="401">The caller is not authenticated.</response>
+    /// <response code="403">The caller is not an admin.</response>
+    /// <response code="404">The track does not exist.</response>
+    [HttpPatch("{trackId:guid}/archive")]
+    [Authorize(Policy = "AdminOnly")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Archive(Guid trackId, CancellationToken ct = default)
+    {
+        await trackService.ArchiveAsync(trackId, ct);
+        return Ok();
+    }
 }
