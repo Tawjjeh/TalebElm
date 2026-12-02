@@ -239,4 +239,29 @@ public class CreateExamRequestValidatorTests
         result.ShouldHaveValidationErrorFor("Questions[0].Options[0].Text")
             .WithErrorMessage("Exam.Option.Text.Required");
     }
+
+    [Fact]
+    public void Questions_NullElement_HasErrorInsteadOfThrowing()
+    {
+        var questions = new List<CreateExamQuestionRequest> { null! };
+
+        var result = _validator.TestValidate(ValidRequestWithQuestions(questions));
+
+        result.ShouldHaveValidationErrorFor("Questions")
+            .WithErrorMessage("Exam.Question.Required");
+    }
+
+    [Fact]
+    public void Options_NullElement_HasErrorInsteadOfThrowing()
+    {
+        var questions = new List<CreateExamQuestionRequest>
+        {
+            new("What is 2 + 2?", 1, 10, new List<CreateExamOptionRequest> { null! })
+        };
+
+        var result = _validator.TestValidate(ValidRequestWithQuestions(questions));
+
+        result.ShouldHaveValidationErrorFor("Questions[0].Options")
+            .WithErrorMessage("Exam.Option.Required");
+    }
 }
