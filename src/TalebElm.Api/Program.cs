@@ -14,6 +14,13 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddControllers();
+builder.Services.AddAuthorization(options =>
+{
+    // No authentication scheme is registered yet; controllers still return 401
+    // themselves when the claim is missing or malformed.
+    options.AddPolicy("StudentOnly", policy => policy.RequireRole(UserRole.Student.ToString()));
+    options.AddPolicy("AdminOnly", policy => policy.RequireRole(UserRole.Admin.ToString()));
+});
 builder.Services.AddEndpointsApiExplorer();
 
 builder.Services.AddSwaggerGen(options =>
@@ -76,7 +83,6 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("AdminOnly", policy =>
         policy.RequireRole(UserRole.Admin.ToString()));
 });
-
 var app = builder.Build();
 
 // Enable Swagger only in the Development environment.
