@@ -11,8 +11,8 @@ using TalebElm.Infrastructure.Persistence;
 namespace TalebElm.Infrastructure.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261203205951_DropRedundantColumnsAndAddOptionalNoteColumn")]
-    partial class DropRedundantColumnsAndAddOptionalNoteColumn
+    [Migration("20261203234948_UpdateModuleProblemConfigurations")]
+    partial class UpdateModuleProblemConfigurations
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
