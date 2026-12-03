@@ -56,10 +56,24 @@ public class UserProgressService : IUserProgressService
         string outcome;
         if (progress is null)
         {
+            if (!await _unitOfWork.TrackEnrollments.ExistsAsync(request.LearnerId, module.TrackId, ct))
+            {
+                await _unitOfWork.TrackEnrollments.AddAsync(
+                    new TrackEnrollment
+                    {
+                        Id = Guid.NewGuid(),
+                        UserId = request.LearnerId,
+                        TrackId = module.TrackId,
+                        EnrolledAt = DateTimeOffset.UtcNow
+                    },
+                    ct);
+            }
+
             progress = new UserProgress
             {
                 UserId = request.LearnerId,
                 ModuleId = request.ModuleId,
+                TrackId = module.TrackId,
                 IsUnlocked = true,
                 PassedExam = false,
                 Score = 0

@@ -128,9 +128,10 @@ public class UserProgressServiceTests
     private readonly Guid _adminId = Guid.NewGuid();
     private readonly Guid _learnerId = Guid.NewGuid();
     private readonly Guid _moduleId = Guid.NewGuid();
+    private readonly Guid _trackId = Guid.NewGuid();
 
-    private (Mock<IUnitOfWork> UnitOfWork, Mock<IUserRepository> Users, Mock<IModuleRepository> Modules, Mock<IUserProgressRepository> Progresses) ArrangeUnlock(
-        User? learner, Module? module, UserProgress? progress)
+    private (Mock<IUnitOfWork> UnitOfWork, Mock<IUserRepository> Users, Mock<IModuleRepository> Modules, Mock<IUserProgressRepository> Progresses, Mock<ITrackEnrollmentRepository> Enrollments) ArrangeUnlock(
+        User? learner, Module? module, UserProgress? progress, bool enrolled = true)
     {
         var users = new Mock<IUserRepository>();
         users.Setup(r => r.GetByIdAsync(_learnerId, It.IsAny<CancellationToken>())).ReturnsAsync(learner);
@@ -138,11 +139,14 @@ public class UserProgressServiceTests
         modules.Setup(r => r.GetByIdAsync(_moduleId, It.IsAny<CancellationToken>())).ReturnsAsync(module);
         var progresses = new Mock<IUserProgressRepository>();
         progresses.Setup(r => r.GetByUserAndModuleAsync(_learnerId, _moduleId, It.IsAny<CancellationToken>())).ReturnsAsync(progress);
+        var enrollments = new Mock<ITrackEnrollmentRepository>();
+        enrollments.Setup(r => r.ExistsAsync(_learnerId, _trackId, It.IsAny<CancellationToken>())).ReturnsAsync(enrolled);
         var unitOfWork = new Mock<IUnitOfWork>();
         unitOfWork.Setup(u => u.Users).Returns(users.Object);
         unitOfWork.Setup(u => u.Modules).Returns(modules.Object);
         unitOfWork.Setup(u => u.UserProgresses).Returns(progresses.Object);
-        return (unitOfWork, users, modules, progresses);
+        unitOfWork.Setup(u => u.TrackEnrollments).Returns(enrollments.Object);
+        return (unitOfWork, users, modules, progresses, enrollments);
     }
 
     private static User StudentLearner(Guid id) => new()
@@ -151,10 +155,10 @@ public class UserProgressServiceTests
     };
 
     [Fact]
-    public async Task AdminUnlockAsync_WhenProgressMissing_CreatesUnlockedRow()
+    public async Task AdminUnlockAsync_WhenProgressMissing_CreatesEnrollmentAndUnlockedRow()
     {
-        var (unitOfWork, _, _, progresses) = ArrangeUnlock(
-            StudentLearner(_learnerId), new Module { Id = _moduleId }, progress: null);
+        var (unitOfWork, _, _, progresses, enrollments) = ArrangeUnlock(
+            StudentLearner(_learnerId), new Module { Id = _moduleId, TrackId = _trackId }, progress: null, enrolled: false);
         var service = new UserProgressService(unitOfWork.Object);
 
         var result = await service.AdminUnlockAsync(_adminId, new AdminUnlockModuleRequest(_learnerId, _moduleId));
@@ -163,11 +167,30 @@ public class UserProgressServiceTests
         Assert.True(result.IsUnlocked);
         Assert.False(result.PassedExam);
         Assert.Equal(0, result.Score);
+        enrollments.Verify(r => r.AddAsync(
+            It.Is<TrackEnrollment>(e => e.UserId == _learnerId && e.TrackId == _trackId),
+            It.IsAny<CancellationToken>()), Times.Once);
         progresses.Verify(r => r.AddAsync(
-            It.Is<UserProgress>(p => p.UserId == _learnerId && p.ModuleId == _moduleId
+            It.Is<UserProgress>(p => p.UserId == _learnerId && p.ModuleId == _moduleId && p.TrackId == _trackId
                 && p.IsUnlocked && !p.PassedExam && p.Score == 0 && !p.CompletedRequiredProblems),
             It.IsAny<CancellationToken>()), Times.Once);
         unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task AdminUnlockAsync_WhenProgressMissingAndLearnerEnrolled_CreatesProgressWithTrack()
+    {
+        var (unitOfWork, _, _, progresses, enrollments) = ArrangeUnlock(
+            StudentLearner(_learnerId), new Module { Id = _moduleId, TrackId = _trackId }, progress: null);
+        var service = new UserProgressService(unitOfWork.Object);
+
+        var result = await service.AdminUnlockAsync(_adminId, new AdminUnlockModuleRequest(_learnerId, _moduleId));
+
+        Assert.True(result.IsUnlocked);
+        enrollments.Verify(r => r.AddAsync(It.IsAny<TrackEnrollment>(), It.IsAny<CancellationToken>()), Times.Never);
+        progresses.Verify(r => r.AddAsync(
+            It.Is<UserProgress>(p => p.ModuleId == _moduleId && p.TrackId == _trackId),
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -178,8 +201,8 @@ public class UserProgressServiceTests
             UserId = _learnerId, ModuleId = _moduleId,
             IsUnlocked = false, PassedExam = true, Score = 85, CompletedRequiredProblems = true
         };
-        var (unitOfWork, _, _, progresses) = ArrangeUnlock(
-            StudentLearner(_learnerId), new Module { Id = _moduleId }, existing);
+        var (unitOfWork, _, _, progresses, _) = ArrangeUnlock(
+            StudentLearner(_learnerId), new Module { Id = _moduleId, TrackId = _trackId }, existing);
         var service = new UserProgressService(unitOfWork.Object);
 
         var result = await service.AdminUnlockAsync(_adminId, new AdminUnlockModuleRequest(_learnerId, _moduleId));
@@ -201,8 +224,8 @@ public class UserProgressServiceTests
             UserId = _learnerId, ModuleId = _moduleId,
             IsUnlocked = true, PassedExam = false, Score = 40, CompletedRequiredProblems = false
         };
-        var (unitOfWork, _, _, progresses) = ArrangeUnlock(
-            StudentLearner(_learnerId), new Module { Id = _moduleId }, existing);
+        var (unitOfWork, _, _, progresses, _) = ArrangeUnlock(
+            StudentLearner(_learnerId), new Module { Id = _moduleId, TrackId = _trackId }, existing);
         var service = new UserProgressService(unitOfWork.Object);
 
         var result = await service.AdminUnlockAsync(_adminId, new AdminUnlockModuleRequest(_learnerId, _moduleId));
@@ -217,8 +240,8 @@ public class UserProgressServiceTests
     [Fact]
     public async Task AdminUnlockAsync_WhenLearnerMissing_ThrowsNotFoundException()
     {
-        var (unitOfWork, _, _, _) = ArrangeUnlock(
-            learner: null, new Module { Id = _moduleId }, progress: null);
+        var (unitOfWork, _, _, _, _) = ArrangeUnlock(
+            learner: null, new Module { Id = _moduleId, TrackId = _trackId }, progress: null);
         var service = new UserProgressService(unitOfWork.Object);
 
         await Assert.ThrowsAsync<NotFoundException>(
@@ -233,8 +256,8 @@ public class UserProgressServiceTests
         {
             Id = _learnerId, Name = "Admin", Email = "admin@test.com", PasswordHash = "hash", Role = UserRole.Admin
         };
-        var (unitOfWork, _, _, _) = ArrangeUnlock(
-            admin, new Module { Id = _moduleId }, progress: null);
+        var (unitOfWork, _, _, _, _) = ArrangeUnlock(
+            admin, new Module { Id = _moduleId, TrackId = _trackId }, progress: null);
         var service = new UserProgressService(unitOfWork.Object);
 
         await Assert.ThrowsAsync<NotFoundException>(
@@ -245,7 +268,7 @@ public class UserProgressServiceTests
     [Fact]
     public async Task AdminUnlockAsync_WhenModuleMissing_ThrowsNotFoundException()
     {
-        var (unitOfWork, _, _, _) = ArrangeUnlock(
+        var (unitOfWork, _, _, _, _) = ArrangeUnlock(
             StudentLearner(_learnerId), module: null, progress: null);
         var service = new UserProgressService(unitOfWork.Object);
 
@@ -258,10 +281,10 @@ public class UserProgressServiceTests
     public async Task AdminUnlockAsync_ForwardsCancellationToken()
     {
         using var cts = new CancellationTokenSource();
-        var (unitOfWork, users, modules, progresses) = ArrangeUnlock(
-            StudentLearner(_learnerId), new Module { Id = _moduleId }, progress: null);
+        var (unitOfWork, users, modules, progresses, _) = ArrangeUnlock(
+            StudentLearner(_learnerId), new Module { Id = _moduleId, TrackId = _trackId }, progress: null);
         users.Setup(r => r.GetByIdAsync(_learnerId, cts.Token)).ReturnsAsync(StudentLearner(_learnerId));
-        modules.Setup(r => r.GetByIdAsync(_moduleId, cts.Token)).ReturnsAsync(new Module { Id = _moduleId });
+        modules.Setup(r => r.GetByIdAsync(_moduleId, cts.Token)).ReturnsAsync(new Module { Id = _moduleId, TrackId = _trackId });
         progresses.Setup(r => r.GetByUserAndModuleAsync(_learnerId, _moduleId, cts.Token)).ReturnsAsync((UserProgress?)null);
         var service = new UserProgressService(unitOfWork.Object);
 

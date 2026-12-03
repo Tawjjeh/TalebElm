@@ -145,6 +145,7 @@ public class ExamService(IUnitOfWork unitOfWork, IValidator<CreateExamRequest> v
                     {
                         UserId = userId,
                         ModuleId = nextModule.Id,
+                        TrackId = nextModule.TrackId,
                         IsUnlocked = true
                     }, ct);
                 }

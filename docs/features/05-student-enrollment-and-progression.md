@@ -13,11 +13,12 @@ A signed-in learner chooses a Track and enrolls once. Enrollment opens the first
 | UserProgress | CreatedAt | DateTimeOffset | No | Inherited UTC timestamp |
 | UserProgress | UserId | Guid | No | Learner id; unique with ModuleId |
 | UserProgress | ModuleId | Guid | No | Module id; unique with UserId |
+| UserProgress | TrackId | Guid | No | Derived from the Module's Track |
 | UserProgress | IsUnlocked | bool | No | Whether the learner may open this Module; sticky — never auto re-locked once `true` |
 | UserProgress | PassedExam | bool | No | Whether this learner passed the Module exam; sticky — never reset by a later failed retake |
 | UserProgress | Score | int | No | Latest attempt score on the `0–100` scale (latest-wins) |
 
-The EF configuration enforces a unique index on `(UserId, ModuleId)` (exactly one row per learner + Module), `Restrict` delete behavior on both FKs, and plain-CLR navigation properties (`UserProgress.User`, `UserProgress.Module`).
+The EF configuration enforces a unique index on `(UserId, ModuleId)` (exactly one row per learner + Module) and `Restrict` delete behavior. Composite foreign keys match `(ModuleId, TrackId)` to the Module and `(UserId, TrackId)` to the learner's enrollment.
 
 ### Current Entity: TrackEnrollment (Persistence Implemented)
 
