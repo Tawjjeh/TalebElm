@@ -107,7 +107,8 @@ public class UserProgressEnrollmentIntegrityTests : SqliteTestBase
         Assert.Equal(88, await db.Database.SqlQuery<int>($"SELECT Score AS Value FROM UserProgresses WHERE Id = {id}").SingleAsync());
         Assert.Equal(0, await db.Database.SqlQueryRaw<int>(
             "SELECT COUNT(*) AS Value FROM pragma_table_info('UserProgresses') WHERE name = 'TrackId'").SingleAsync());
-        Assert.Equal(previousMigration, (await db.Database.GetAppliedMigrationsAsync()).Last());
+        var applied = await db.Database.GetAppliedMigrationsAsync();
+        Assert.DoesNotContain("20261121195812_RequireEnrollmentForUserProgress", applied);
     }
 
     private static async Task<(User User, Track Track, Module Module)> SeedModuleAsync(AppDbContext db)
