@@ -2,7 +2,7 @@
 
 ## 1. MVP Scope & Objective
 
-Create a student account and identify the student on later requests. The `User` model, `UserRole`, password hashing (PBKDF2 via ASP.NET Core Identity), repository, and unique email index exist. Registration, login, token issuance, and authorization policies are not implemented.
+Create a student account and identify the student on later requests. The `User` model, `UserRole`, password hashing (PBKDF2 via ASP.NET Core Identity), repository, and unique email index exist. JWT bearer validation and the named authorization policies are wired in the API; registration, login, and token issuance are not implemented.
 
 ## 2. Database & Domain Contract (Owned by DB/Domain Team)
 
@@ -94,7 +94,7 @@ public interface IUserService
 }
 ```
 
-**Implementation status:** `UserService` methods are placeholders. No authentication service interface or identity-provider integration exists.
+**Implementation status:** `UserService` methods are placeholders. No authentication service interface or identity-provider integration exists; JWT bearer validation is registered in the API.
 
 ## 4. API Endpoints Contract (Owned by API Team)
 
@@ -112,11 +112,11 @@ public interface IUserService
 
 ### Authentication and authorization rules
 
-- Password hashing is implemented through `IPasswordHasher`/`PasswordHasher`. Token handling is planned, not implemented; the MVP needs credential validation, access-token issuance, and token lifetime behavior. No refresh token in the MVP (Decision 1).
+- Password hashing is implemented through `IPasswordHasher`/`PasswordHasher`. Token validation is implemented with JWT bearer; credential validation and access-token issuance are still planned. The MVP needs login, access-token issuance, and token lifetime behavior. No refresh token in the MVP (Decision 1).
 - `GET /api/users/{id}` is a separate read contract from list/create and should throw `NotFoundException` when the user does not exist.
 - Critical user-management operations such as `PUT /api/users/{id}` and `DELETE /api/users/{id}` must be role-protected. A student should not update or delete arbitrary users.
 - Enforcement uses the `StudentOnly` and `AdminOnly` policies defined above. Attribute-level `[Authorize(Policy = "...")]` is preferred over manual role checks so the rule lives in one place.
-- The role model is implemented (`UserRole`, `User.Role`); role claims and authorization policies are still design work.
+- The role model and JWT bearer validation are implemented; role claims are issued by the future login flow, and the named authorization policies are registered.
 
 ### Input Validation
 
