@@ -37,10 +37,10 @@ public class LessonService(IUnitOfWork unitOfWork) : ILessonService
             .OrderBy(resource => resource.Order)
             .Select(resource => new LessonResourceResponse(
                 resource.Id,
-                resource.Title,
-                resource.Kind,
-                resource.Url,
-                resource.Citation,
+                resource.Resource!.Title,
+                resource.Resource.Kind,
+                resource.Resource.Url,
+                resource.Resource.Citation,
                 resource.Order))
             .ToList();
 

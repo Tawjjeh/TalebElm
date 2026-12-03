@@ -1,4 +1,4 @@
-﻿using TalebElm.Domain.Enums;
+using TalebElm.Domain.Enums;
 
 namespace TalebElm.Application.DTOs;
 
@@ -14,7 +14,7 @@ namespace TalebElm.Application.DTOs;
 public record LessonResourceResponse(
     Guid Id,
     string Title,
-    LessonResourceKind Kind,
+    ResourceKind Kind,
     string? Url,
     string? Citation,
     int Order);
