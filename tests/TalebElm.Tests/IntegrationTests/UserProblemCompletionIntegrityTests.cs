@@ -1,4 +1,4 @@
-﻿using Microsoft.Data.Sqlite;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -51,7 +51,7 @@ public class UserProblemCompletionIntegrityTests : SqliteTestBase
         var deleteProgress = await Assert.ThrowsAsync<SqliteException>(() =>
             DbContext.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM UserProgresses WHERE Id = {progress.Id}"));
         var deleteProblem = await Assert.ThrowsAsync<SqliteException>(() =>
-            DbContext.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM ModuleProblem WHERE Id = {problem.Id}"));
+            DbContext.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM ModuleProblems WHERE Id = {problem.Id}"));
         Assert.Equal(19, deleteProgress.SqliteErrorCode);
         Assert.Equal(19, deleteProblem.SqliteErrorCode);
 
