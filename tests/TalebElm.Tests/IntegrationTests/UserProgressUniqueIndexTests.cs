@@ -21,9 +21,11 @@ public class UserProgressUniqueIndexTests : SqliteTestBase
 
         var userId = user.Id;
         var moduleId = module.Id;
-        DbContext.UserProgresses.AddRange(
-            new UserProgress { UserId = userId, ModuleId = moduleId, TrackId = track.Id },
-            new UserProgress { UserId = userId, ModuleId = moduleId, TrackId = track.Id });
+        DbContext.UserProgresses.Add(new UserProgress { UserId = userId, ModuleId = moduleId, TrackId = track.Id });
+        await SaveChangesAsync();
+        ClearTracker();
+
+        DbContext.UserProgresses.Add(new UserProgress { UserId = userId, ModuleId = moduleId, TrackId = track.Id });
 
         await Assert.ThrowsAsync<DbUpdateException>(SaveChangesAsync);
     }

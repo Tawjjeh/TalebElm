@@ -16,11 +16,11 @@ public class UserProblemCompletionIntegrityTests : SqliteTestBase
     [InlineData(true)]
     public async Task CompletionRequiresProgressForItsProblemsModule(bool hasUnrelatedProgress)
     {
-        var (user, problem) = await SeedProblemAsync(DbContext);
+        var (user, track, problem) = await SeedProblemAsync(DbContext);
         if (hasUnrelatedProgress)
         {
             var otherModule = await AddOtherModuleAsync(problem.ModuleId);
-            DbContext.UserProgresses.Add(new UserProgress { UserId = user.Id, ModuleId = otherModule.Id });
+            DbContext.UserProgresses.Add(new UserProgress { UserId = user.Id, ModuleId = otherModule.Id, TrackId = track.Id });
             await SaveChangesAsync();
         }
 
@@ -33,10 +33,10 @@ public class UserProblemCompletionIntegrityTests : SqliteTestBase
     [Fact]
     public async Task MatchingProgressAllowsCompletionAndRestrictsDeletes()
     {
-        var (user, problem) = await SeedProblemAsync(DbContext);
+        var (user, track, problem) = await SeedProblemAsync(DbContext);
         var otherModule = await AddOtherModuleAsync(problem.ModuleId);
-        var progress = new UserProgress { UserId = user.Id, ModuleId = problem.ModuleId, IsUnlocked = true };
-        DbContext.UserProgresses.AddRange(progress, new UserProgress { UserId = user.Id, ModuleId = otherModule.Id });
+        var progress = new UserProgress { UserId = user.Id, ModuleId = problem.ModuleId, TrackId = track.Id, IsUnlocked = true };
+        DbContext.UserProgresses.AddRange(progress, new UserProgress { UserId = user.Id, ModuleId = otherModule.Id, TrackId = track.Id });
         var completion = new UserProblemCompletion(user.Id, problem, DateTime.UtcNow, externalSubmissionId: "synthetic-accepted");
         DbContext.UserProblemCompletions.Add(completion);
 
@@ -65,17 +65,17 @@ public class UserProblemCompletionIntegrityTests : SqliteTestBase
     [InlineData(false)]
     public async Task MigrationPreservesVerificationMetadataOrAbortsWhenProgressIsMissing(bool hasProgress)
     {
-        const string previousMigration = "20261115012058_AddUserProblemCompletion";
+        const string previousMigration = "20261130151841_MakeUserExternalAccountHandleCaseInsensitive";
         await using var connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
         await connection.OpenAsync();
         var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
         await using var db = new AppDbContext(options);
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync(previousMigration);
-        var (user, problem) = await SeedProblemAsync(db);
+        var (user, track, problem) = await SeedProblemAsync(db);
         if (hasProgress)
         {
-            db.UserProgresses.Add(new UserProgress { UserId = user.Id, ModuleId = problem.ModuleId });
+            db.UserProgresses.Add(new UserProgress { UserId = user.Id, ModuleId = problem.ModuleId, TrackId = track.Id });
             await db.SaveChangesAsync();
         }
 
@@ -114,10 +114,11 @@ public class UserProblemCompletionIntegrityTests : SqliteTestBase
             $"SELECT ExternalSubmissionId AS Value FROM UserProblemCompletions WHERE Id = {id}").SingleAsync());
         Assert.Equal(0, await db.Database.SqlQueryRaw<int>(
             "SELECT COUNT(*) AS Value FROM pragma_table_info('UserProblemCompletions') WHERE name = 'ModuleId'").SingleAsync());
-        Assert.Equal(previousMigration, (await db.Database.GetAppliedMigrationsAsync()).Last());
+        var applied = await db.Database.GetAppliedMigrationsAsync();
+        Assert.DoesNotContain("20261203155000_RequireProgressForProblemCompletion", applied);
     }
 
-    private static async Task<(User User, ModuleProblem Problem)> SeedProblemAsync(AppDbContext db)
+    private static async Task<(User User, Track Track, ModuleProblem Problem)> SeedProblemAsync(AppDbContext db)
     {
         var user = new User { Name = "Learner", Email = "completion@example.invalid", PasswordHash = "test-hash" };
         var track = new Track { Name = "Test path", Description = "Test path" };
@@ -127,9 +128,10 @@ public class UserProblemCompletionIntegrityTests : SqliteTestBase
             ModuleId = module.Id, Title = "Practice problem", Kind = ProblemKind.CodeforcesProblem,
             ExternalIdentifier = "1A", Order = 1
         };
-        db.AddRange(user, track, module, problem);
+        var enrollment = new TrackEnrollment { UserId = user.Id, TrackId = track.Id, EnrolledAt = DateTimeOffset.UtcNow };
+        db.AddRange(user, track, module, problem, enrollment);
         await db.SaveChangesAsync();
-        return (user, problem);
+        return (user, track, problem);
     }
 
     private async Task<Module> AddOtherModuleAsync(Guid moduleId)
