@@ -50,5 +50,36 @@ namespace TalebElm.Api.Controllers
 
             return Ok(progress);
         }
+
+        /// <summary>
+        /// Manually unlocks a Module for a learner (Admin support action).
+        /// </summary>
+        /// <param name="request">The learner and module to unlock.</param>
+        /// <param name="ct">Cancellation token.</param>
+        /// <response code="200">Returns the learner's progress for the module, now unlocked.</response>
+        /// <response code="401">The admin is not authenticated.</response>
+        /// <response code="403">The caller is not an Admin.</response>
+        /// <response code="404">The learner (as a Student) or the module was not found.</response>
+        [HttpPost("unlock")]
+        [Authorize(Policy = "AdminOnly")]
+        [ProducesResponseType(typeof(ProgressResponse), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> Unlock([FromBody] AdminUnlockModuleRequest request, CancellationToken ct = default)
+        {
+            var adminId = GetAdminId();
+            if (adminId is null)
+                return Unauthorized();
+
+            var result = await progressService.AdminUnlockAsync(adminId.Value, request, ct);
+            return Ok(result);
+        }
+
+        private Guid? GetAdminId()
+        {
+            var claim = ControllerContext?.HttpContext?.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            return Guid.TryParse(claim, out var adminId) ? adminId : null;
+        }
     }
 }
