@@ -11,18 +11,18 @@ namespace TalebElm.Tests.UnitTests;
 public class UserProgressServiceTests
 {
     [Fact]
-    public async Task GetMyProgressAsync_FiltersByUser()
+    public async Task GetMyProgressAsync_UsesUserScopedRepositoryQuery()
     {
         var userId = Guid.NewGuid();
-        var otherId = Guid.NewGuid();
         var rows = new List<UserProgress>
         {
             new() { UserId = userId, ModuleId = Guid.NewGuid(), IsUnlocked = true, PassedExam = false, Score = 0 },
-            new() { UserId = otherId, ModuleId = Guid.NewGuid(), IsUnlocked = true, PassedExam = true, Score = 10 }
+            new() { UserId = userId, ModuleId = Guid.NewGuid(), IsUnlocked = true, PassedExam = true, Score = 10 }
         };
-        var repository = new Mock<IUserProgressRepository>();
 
-        repository.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(rows);
+        var repository = new Mock<IUserProgressRepository>();
+        repository.Setup(r => r.GetByUserAsync(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(rows);
 
         var unitOfWork = new Mock<IUnitOfWork>();
         unitOfWork.Setup(u => u.UserProgresses).Returns(repository.Object);
@@ -31,8 +31,17 @@ public class UserProgressServiceTests
 
         var result = await service.GetMyProgressAsync(userId);
 
-        Assert.Single(result);
-        Assert.Equal(rows[0].ModuleId, result[0].ModuleId);
+        Assert.Equal(
+            rows.Select(p => p.ModuleId).ToArray(),
+            result.Select(p => p.ModuleId).ToArray());
+
+        repository.Verify(
+            r => r.GetByUserAsync(userId, It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        repository.Verify(
+            r => r.GetAllAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]
@@ -81,12 +90,8 @@ public class UserProgressServiceTests
         using var cts = new CancellationTokenSource();
         cts.Cancel();
         var repository = new Mock<IUserProgressRepository>();
-        repository.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .Returns((CancellationToken ct) =>
-            {
-                ct.ThrowIfCancellationRequested();
-                return Task.FromResult<IReadOnlyList<UserProgress>>(new List<UserProgress>());
-            });
+        repository.Setup(r => r.GetByUserAsync(It.IsAny<Guid>(), cts.Token))
+            .ThrowsAsync(new OperationCanceledException(cts.Token));
         var unitOfWork = new Mock<IUnitOfWork>();
         unitOfWork.Setup(u => u.UserProgresses).Returns(repository.Object);
 

@@ -1,3 +1,6 @@
+using Moq;
+using TalebElm.Application.Services.Concrete;
+using TalebElm.Domain.Interfaces;
 using System;
 using TalebElm.Domain.Entities;
 using TalebElm.Infrastructure.Repositories;
@@ -124,4 +127,116 @@ public class UserProgressRepositoryTests : SqliteTestBase
         Assert.Equal(95, updated.Score);
         Assert.True(updated.PassedExam);
     }
+
+    [Fact]
+    public async Task GetMyProgressAsync_ShouldReturnOnlyUserProgressInModuleOrder()
+    {
+        var track = new Track
+        {
+            Id = Guid.NewGuid(),
+            Name = "Backend",
+            Description = "Backend track"
+        };
+
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            Name = "Student A",
+            Email = "student-a@test.com",
+            PasswordHash = "hash-a",
+            JoinedAt = DateTime.UtcNow
+        };
+
+        var otherUser = new User
+        {
+            Id = Guid.NewGuid(),
+            Name = "Student B",
+            Email = "student-b@test.com",
+            PasswordHash = "hash-b",
+            JoinedAt = DateTime.UtcNow
+        };
+
+        var m1 = new Module
+        {
+            Id = Guid.NewGuid(),
+            TrackId = track.Id,
+            Order = 1,
+            Title = "M1"
+        };
+
+        var m2 = new Module
+        {
+            Id = Guid.NewGuid(),
+            TrackId = track.Id,
+            Order = 2,
+            Title = "M2"
+        };
+
+        var m3 = new Module
+        {
+            Id = Guid.NewGuid(),
+            TrackId = track.Id,
+            Order = 3,
+            Title = "M3"
+        };
+
+        DbContext.Tracks.Add(track);
+        DbContext.Users.AddRange(user, otherUser);
+        DbContext.Modules.AddRange(m1, m2, m3);
+
+        await DbContext.SaveChangesAsync();
+
+        await _repository.AddAsync(new UserProgress
+        {
+            Id = Guid.Parse("00000000-0000-0000-0000-000000000001"),
+            UserId = user.Id,
+            ModuleId = m3.Id,
+            Score = 30
+        });
+
+        await _repository.AddAsync(new UserProgress
+        {
+            Id = Guid.Parse("00000000-0000-0000-0000-000000000002"),
+            UserId = user.Id,
+            ModuleId = m1.Id,
+            Score = 10
+        });
+
+        await _repository.AddAsync(new UserProgress
+        {
+            Id = Guid.Parse("00000000-0000-0000-0000-000000000003"),
+            UserId = user.Id,
+            ModuleId = m2.Id,
+            Score = 20
+        });
+
+        await _repository.AddAsync(new UserProgress
+        {
+            Id = Guid.Parse("00000000-0000-0000-0000-000000000004"),
+            UserId = otherUser.Id,
+            ModuleId = m1.Id,
+            Score = 99
+        });
+
+        await DbContext.SaveChangesAsync();
+        DbContext.ChangeTracker.Clear();
+
+        var unitOfWork = new Mock<IUnitOfWork>();
+
+        unitOfWork.Setup(u => u.UserProgresses)
+            .Returns(_repository);
+
+        var service = new UserProgressService(unitOfWork.Object);
+
+        var result = await service.GetMyProgressAsync(user.Id);
+
+        Assert.Equal(
+            new[] { m1.Id, m2.Id, m3.Id },
+            result.Select(p => p.ModuleId).ToArray());
+
+        Assert.Equal(
+            new[] { 10, 20, 30 },
+            result.Select(p => p.Score).ToArray());
+    }
+
 }
