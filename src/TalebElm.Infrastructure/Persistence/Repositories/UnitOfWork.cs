@@ -32,6 +32,9 @@ public class UnitOfWork : IUnitOfWork
     public ITechnologyRepository Technologies { get; }
     public IResourceRepository Resources { get; }
 
+    public IModuleProblemRepository ModuleProblems { get; }
+    public IUserProblemCompletionRepository UserProblemCompletions { get; }
+
     public UnitOfWork(AppDbContext context, ILogger<UnitOfWork>? logger = null)
     {
         _context = context;
@@ -47,6 +50,8 @@ public class UnitOfWork : IUnitOfWork
         Technologies = new TechnologyRepository(_context);
         Resources = new ResourceRepository(_context);
         UserExternalAccounts = new UserExternalAccountRepository(_context);
+        ModuleProblems = new ModuleProblemRepository(_context);
+        UserProblemCompletions = new UserProblemCompletionRepository(_context);
     }
 
     public async Task<int> SaveChangesAsync(CancellationToken ct = default)
@@ -63,6 +68,13 @@ public class UnitOfWork : IUnitOfWork
             _logger.LogWarning(ex, "A database constraint rejected the save; reporting a conflict.");
             throw new ConflictException(message, ex);
         }
+    }
+
+    public async Task ExecuteInTransactionAsync(Func<CancellationToken, Task> action, CancellationToken ct = default)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+        await action(ct);
+        await transaction.CommitAsync(ct);
     }
 
     // SQLite extended result codes, https://www.sqlite.org/rescode.html. Any other
