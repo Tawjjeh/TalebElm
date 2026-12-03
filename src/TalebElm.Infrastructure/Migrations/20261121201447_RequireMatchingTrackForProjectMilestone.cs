@@ -23,7 +23,6 @@ public partial class RequireMatchingTrackForProjectMilestone : Migration
             );
             DROP TABLE "__ProjectMilestoneTrackAudit";
 
-            CREATE UNIQUE INDEX "AK_Modules_Id_TrackId" ON "Modules" ("Id", "TrackId");
             CREATE UNIQUE INDEX "AK_CapstoneProjects_Id_TrackId" ON "CapstoneProjects" ("Id", "TrackId");
             CREATE TABLE "__ProjectMilestones" (
                 "Id" TEXT NOT NULL CONSTRAINT "PK_ProjectMilestones" PRIMARY KEY,
@@ -91,7 +90,6 @@ public partial class RequireMatchingTrackForProjectMilestone : Migration
             CREATE UNIQUE INDEX "IX_ProjectMilestones_ProjectId_WorkflowJobName" ON "ProjectMilestones" ("ProjectId", "WorkflowJobName");
             CREATE INDEX "IX_ProjectMilestones_ModuleId" ON "ProjectMilestones" ("ModuleId");
             DROP INDEX "AK_CapstoneProjects_Id_TrackId";
-            DROP INDEX "AK_Modules_Id_TrackId";
             """);
     }
 }

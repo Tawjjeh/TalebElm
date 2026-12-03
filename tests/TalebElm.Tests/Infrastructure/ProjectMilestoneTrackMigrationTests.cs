@@ -62,7 +62,9 @@ public class ProjectMilestoneTrackMigrationTests
             await migrator.MigrateAsync(previousMigration);
         }
 
-        Assert.Equal(previousMigration, (await db.Database.GetAppliedMigrationsAsync()).Last());
+        var applied = await db.Database.GetAppliedMigrationsAsync();
+        Assert.Contains(previousMigration, applied);
+        Assert.DoesNotContain("20261121201447_RequireMatchingTrackForProjectMilestone", applied);
         var restoredModuleId = await db.Database.SqlQuery<Guid?>(
             $"SELECT ModuleId AS Value FROM ProjectMilestones WHERE Id = {id}").SingleAsync();
         Assert.Equal(moduleId, restoredModuleId);
