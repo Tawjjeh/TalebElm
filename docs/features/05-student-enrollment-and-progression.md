@@ -41,11 +41,11 @@ The unique index on `(UserId, TrackId)` is implemented. Payment and attendance a
 - On a passing Exam, mark the current Module passed and unlock only the next Module in the same Track.
 - On failure, record the latest score and keep later Modules locked.
 - A later failed retake never clears `PassedExam` or re-locks a Module that is already unlocked (both flags are sticky).
-- An `Admin` may manually unlock a Module for a learner enrolled in its Track (creates the row if missing, sets `IsUnlocked = true`, leaves `Score` / `PassedExam` untouched).
+- An `Admin` may manually unlock any Module for a learner (creates the row if missing, sets `IsUnlocked = true`, leaves `Score` / `PassedExam` untouched).
 - Reject enrollment in a Track with no Modules without creating partial records.
 - Reject duplicate enrollment with `409 Conflict`; there is no un-enroll in the MVP.
 - Modules without an Exam never set `PassedExam`; they progress only via the explicit unlock rule.
-- New Modules added after enrollment start locked; inserting in the middle shifts sibling `Order` values in one transaction. Reordering a `Published` Track after learners start requires product approval.
+- New Modules added after enrollment start locked; inserting in the middle shifts sibling `Order` values in one transaction (`SiblingOrdering`, Feature 02). Reordering a `Published` Track after learners start requires product approval.
 - Deletes use `Restrict` (see `DATABASE_ERD.md` §5.4): blocked deletes return `409`; learner history is never cascaded.
 
 ## 3. Application Contracts
@@ -61,17 +61,17 @@ The unique index on `(UserId, TrackId)` is implemented. Payment and attendance a
 - Add `ITrackEnrollmentService.EnrollAsync(Guid userId, Guid trackId)`.
 - Change progress queries to accept `userId` explicitly. Application must not read `HttpContext` or JWT claims.
 
-**Current status:** `TrackEnrollment` persistence and `TrackEnrollmentService.EnrollAsync` exist: it checks the user and Track, rejects a duplicate enrollment with `409`, rejects a Track with no Modules with `400`, and creates the first Module's `UserProgress` row as unlocked. The enrollment endpoint is still target. `IUserProgressService.GetMyProgressAsync(userId)` reads the learner's rows; `ProgressController` still returns `501`.
+**Current status:** `TrackEnrollment` persistence and `TrackEnrollmentService.EnrollAsync` exist: it checks the user and Track, rejects a duplicate enrollment with `409`, rejects a Track with no Modules with `400`, and creates the first Module's `UserProgress` row as unlocked. The enrollment endpoint is wired with `StudentOnly`. `IUserProgressService.GetMyProgressAsync(userId)` reads the learner's rows, and both progress endpoints are wired with `StudentOnly`; `GetByTrackAsync` throws `NotFoundException` when the Track is missing.
 
 ## 4. API Contract
 
 | HTTP Method | Path | Request DTO | Response DTO | Current Status |
 |---|---|---|---|---|
-| POST | `/api/tracks/{trackId}/enrollment` | None; user comes from auth | EnrollmentResponse | Planned; no endpoint exists |
-| GET | `/api/progress/me` | None | `ProgressResponse[]` | Exists but returns 501 Not Implemented |
-| GET | `/api/progress/me/tracks/{trackId}` | None | `ProgressResponse[]` | Exists but returns 501 Not Implemented |
+| POST | `/api/tracks/{trackId}/enrollment` | None; user comes from auth | EnrollmentResponse | Implemented; `StudentOnly` |
+| GET | `/api/progress/me` | None | `ProgressResponse[]` | Implemented; `StudentOnly` |
+| GET | `/api/progress/me/tracks/{trackId}` | None | `ProgressResponse[]` | Implemented; `StudentOnly`; `404` for an unknown Track |
 
-Authentication is not wired yet, so current-user routes cannot resolve a learner identity.
+Authentication is wired with JWT bearer, so current-user routes resolve the learner from the `NameIdentifier` claim.
 
 ## 5. Exceptions & Tests
 

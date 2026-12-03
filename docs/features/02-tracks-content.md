@@ -59,7 +59,7 @@ public interface ILessonRepository : IRepository<Lesson> { }
 - `TrackConfiguration`, `ModuleConfiguration`, and `LessonConfiguration` map the relationships above through navigation properties with `DeleteBehavior.Restrict`.
 - Enforce `UNIQUE(TrackId, Order)` (Modules), `UNIQUE(ModuleId, Order)` (Lessons), and `UNIQUE(ModuleId)` (Exams) as unique indexes.
 - `AppDbContext` lives at `Infrastructure/Persistence/DbContext/AppDbContext.cs`; configurations at `Infrastructure/Persistence/Configurations/`; repository implementations at `Infrastructure/Persistence/Repositories/`.
-- Ordering is applied by `ModuleRepository.GetByTrackIdAsync`; duplicate `Order` values are rejected by both Application validators and the unique indexes.
+- Ordering is applied by `ModuleRepository.GetByTrackIdAsync` for reads; ordering maintenance loads tracked siblings via `GetByTrackIdForUpdateAsync` / `GetByModuleIdForUpdateAsync` and shifts them with `SiblingOrdering`. Duplicate `Order` values are rejected by both Application validators and the unique indexes.
 
 ## 3. Application Contracts (Shared / Joint Ownership)
 
@@ -93,6 +93,9 @@ public interface ITrackService
         int page = 1,
         int pageSize = 20,
         CancellationToken cancellationToken = default);
+    Task<TrackDetailResponse> GetByIdAsync(Guid trackId, CancellationToken cancellationToken = default);
+    Task PublishAsync(Guid id, CancellationToken cancellationToken = default);
+    Task ArchiveAsync(Guid id, CancellationToken cancellationToken = default);
 }
 
 public interface IModuleService
@@ -108,7 +111,7 @@ public interface ILessonService
 }
 ```
 
-**Implementation status:** `TrackService.GetAllAsync` and `CreateAsync`, `ModuleService.GetByTrackAsync`/`GetByIdAsync`, and `LessonService.GetByModuleAsync`/`GetByIdAsync` are implemented. `TrackRepository` reads, `ModuleRepository` queries, and `LessonRepository` queries are implemented. The services are not yet wired to controllers, and the published/unlocked filters belong to the API/progression work.
+**Implementation status:** `TrackService.GetAllAsync`, `CreateAsync`, `GetPagedAsync`, `GetByIdAsync`, `PublishAsync`, and `ArchiveAsync`, `ModuleService.GetByTrackAsync`/`GetByIdAsync`, and `LessonService.GetByModuleAsync`/`GetByIdAsync` are implemented. `TrackRepository` reads, `ModuleRepository` queries, and `LessonRepository` queries are implemented. Track reads, creation, and the Admin-only lifecycle routes are wired to controllers; Module/Lesson write endpoints and the published/unlocked filters belong to the API/progression work.
 
 ### Field length and default status rules
 
@@ -119,19 +122,45 @@ public interface ILessonService
   `Status = TrackStatus.Draft`; keep this default so a Track is never published
   accidentally. Publishing is a separate explicit operation.
 
+### Track lifecycle rules
+
+`TrackService.PublishAsync` and `ArchiveAsync` enforce these transitions:
+
+| From | To | Guard |
+|---|---|---|
+| `Draft` | `Published` | The Track must contain at least one Module |
+| `Published` | `Archived` | Always allowed; learner enrollments and progress are preserved |
+| `Archived` | `Published` | Allowed, so an archived Track can be offered again |
+| `Published` | `Published` | Rejected with `400` |
+| `Archived` | `Archived` | Rejected with `400` |
+| `Draft` | `Archived` | Rejected with `400`; a Track must be published before it can be archived |
+
+A missing Track returns `404`. The routes are Admin-only and are the only way to
+change a Track's status; no request body carries a status value.
+
 ### Update and delete behavior (planned)
 
 - Reject deleting a Track while it still has Modules. Return `409 Conflict` until an explicit archive/cascade-delete policy is approved.
 - Reject deleting a Track that has learner enrollment/progress data. Preserve learner history instead of cascading deletes.
 - Reject deleting a Module while it still has Lessons, an assigned Exam, or learner progress rows. Return `409 Conflict`.
-- Updating a Module must preserve unique ordering within its Track; changing `Order` may require shifting sibling Modules.
+- Updating a Module must preserve unique ordering within its Track; changing `Order` may require shifting sibling Modules. Shared helpers for this exist in `Application/Ordering/SiblingOrdering.cs` (`PrepareInsert`, `PrepareDelete`, `MoveAsync`); the module/lesson create/update/delete service methods that call them are target (#282, #284).
 - Deleting a Module must re-sequence the remaining sibling Modules so their
   `Order` values stay contiguous (`1, 2, 3, ...`) and free of gaps, otherwise
-  learner progress rows keyed to old orders become confusing.
-- Deleting a Lesson is allowed only after confirming no downstream content linkage depends on it; re-sequence remaining Lessons in the Module after deletion.
+  learner progress rows keyed to old orders become confusing. `SiblingOrdering.PrepareDelete` does the compaction after the #251 conflict guards.
+- Deleting a Lesson is allowed only after confirming no downstream content linkage depends on it; re-sequence remaining Lessons in the Module after deletion (`SiblingOrdering.PrepareDelete`).
 - Updating a Lesson can change title/content/type/order, but it must remain scoped to one Module unless a separate move operation is designed.
 - When a Module or Lesson `Order` changes, shift siblings within the same parent
   in the same `UnitOfWork` transaction so no two siblings share an `Order`.
+  `SiblingOrdering` implements this: insert/delete shifts run in one
+  `SaveChangesAsync` (EF Core orders the updates so no transient duplicate
+  `Order` exists), while a move runs as two saves inside one
+  `IUnitOfWork.ExecuteInTransactionAsync` transaction — a single save cannot
+  work because the mover and the intermediate range form a dependency cycle
+  that EF Core refuses with a circular-dependency error. Callers load the
+  siblings tracked via `IModuleRepository.GetByTrackIdForUpdateAsync` /
+  `ILessonRepository.GetByModuleIdForUpdateAsync`; the read
+  `GetByTrackIdAsync` / `GetByModuleIdAsync` return detached copies whose
+  mutations would never be saved.
 
 ### Validators
 
@@ -149,6 +178,8 @@ public interface ILessonService
 | `GET` | `/api/tracks` | Query params: `page` (default 1), `pageSize` (default 20, max 100) | `PagedTracksResponse` | `200`, `400` |
 | `POST` | `/api/tracks` | `CreateTrackRequest` (planned) | `TrackResponse` (planned) | Service exists; controller action has no body and throws |
 | `GET` | `/api/tracks/{id}` | — | `TrackResponse` (planned) | Planned: `200`, `404` |
+| `PATCH` | `/api/tracks/{trackId}/publish` | — | — | `200`, `400`, `401`, `403`, `404` |
+| `PATCH` | `/api/tracks/{trackId}/archive` | — | — | `200`, `400`, `401`, `403`, `404` |
 | `PUT` | `/api/tracks/{id}` | `UpdateTrackRequest` (planned) | `TrackResponse` (planned) | Planned: `200`, `400`, `404` |
 | `DELETE` | `/api/tracks/{id}` | — | — | Planned: `204`, `404` |
 | `GET` | `/api/tracks/{id}/modules` | — | `ModuleResponse[]` (planned) | Planned: `200`, `404` |
@@ -170,6 +201,7 @@ public interface ILessonService
 - `DELETE /api/modules/{id}` should fail with `409 Conflict` when Lessons, Exams, or learner progress depend on that Module.
 - `PUT` and `DELETE` routes for Modules and Lessons are planned contracts only. Update DTOs and validators exist, but no controller actions are implemented.
 - Learner-facing browse endpoints should return `404` for missing Track/Module/Lesson ids and `400` for invalid request payloads.
+- `PATCH /api/tracks/{trackId}/publish` and `/archive` require the `AdminOnly` policy: anonymous callers get `401`, Students get `403`, and Admins reach the service. Both routes return `400` when the lifecycle transition is not allowed and `404` for an unknown Track.
 
 ### Input Validation
 
@@ -182,7 +214,7 @@ public interface ILessonService
 | Exception | When Thrown |
 |---|---|
 | `NotFoundException` | Track / Module / Lesson lookup by ID returns `null` |
-| `ValidationException` | Missing required fields, duplicate `Order` values (planned) |
+| `ValidationException` | Missing required fields, duplicate `Order` values (planned), or a Track lifecycle transition that the rules above do not allow |
 | `NotImplementedException` | Remaining placeholder controller actions and unimplemented use cases |
 
 ## Related external resources

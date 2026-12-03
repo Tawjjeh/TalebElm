@@ -128,7 +128,7 @@ Reordering or inserting in the middle must shift sibling `Order` values inside t
 - **Initial progress:** enrollment creates the `TrackEnrollment` row and exactly one `UserProgress` row — for the lowest-`Order` Module — with `IsUnlocked = true`. No other rows are pre-created.
 - **Forward-only unlock:** a pass unlocks only the next Module in the same Track (creates its `UserProgress` row with `IsUnlocked = true` if absent). A fail records the score and unlocks nothing. The final Module has no next Module.
 - **No silent re-lock:** a Module that is unlocked is never automatically re-locked (not by a later failed retake, not by reordering). `IsUnlocked`, like `PassedExam`, is sticky.
-- **Manual unlock:** an `Admin` may explicitly unlock a Module for a learner enrolled in its Track (support/admin operation). The operation creates the `UserProgress` row if missing and sets `IsUnlocked = true` without altering `Score` / `PassedExam`. Every manual unlock is an auditable admin action.
+- **Manual unlock:** an `Admin` may explicitly unlock any Module for a learner (support/admin operation). The operation creates the `UserProgress` row if missing and sets `IsUnlocked = true` without altering `Score` / `PassedExam`. Every manual unlock is an auditable admin action.
 - **Enrollment:** learners must explicitly enroll; `Published` Tracks are **not** auto-available. Duplicate enrollment returns `409 Conflict`. Enrolling in a Track with zero Modules is rejected with no partial rows. There is no un-enroll in the MVP.
 
 ### 5.4 Delete policy: `Restrict`, never silent cascade
