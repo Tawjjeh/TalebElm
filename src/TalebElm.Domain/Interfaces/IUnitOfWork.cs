@@ -15,5 +15,7 @@ public interface IUnitOfWork
     IUserExternalAccountRepository UserExternalAccounts { get; }
     IModuleProblemRepository ModuleProblems { get; }
     IUserProblemCompletionRepository UserProblemCompletions { get; }
+    IUserMilestoneProgressRepository UserMilestoneProgresses { get; }
+    IProjectMilestoneRepository ProjectMilestones { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }

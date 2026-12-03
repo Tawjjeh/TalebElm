@@ -35,6 +35,10 @@ public class UnitOfWork : IUnitOfWork
     public IModuleProblemRepository ModuleProblems { get; }
     public IUserProblemCompletionRepository UserProblemCompletions { get; }
 
+    public IUserMilestoneProgressRepository UserMilestoneProgresses { get; }
+
+    public IProjectMilestoneRepository ProjectMilestones { get; }
+
     public UnitOfWork(AppDbContext context, ILogger<UnitOfWork>? logger = null)
     {
         _context = context;
@@ -52,6 +56,8 @@ public class UnitOfWork : IUnitOfWork
         UserExternalAccounts = new UserExternalAccountRepository(_context);
         ModuleProblems = new ModuleProblemRepository(_context);
         UserProblemCompletions = new UserProblemCompletionRepository(_context);
+        UserMilestoneProgresses = new UserMilestoneProgressRepository(_context);
+        ProjectMilestones = new ProjectMilestoneRepository(_context);
     }
 
     public async Task<int> SaveChangesAsync(CancellationToken ct = default)

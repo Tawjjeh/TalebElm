@@ -35,6 +35,8 @@ public static class DependencyInjection
         services.AddScoped<IUserExternalAccountRepository, UserExternalAccountRepository>();
         services.AddScoped<IModuleProblemRepository, ModuleProblemRepository>();
         services.AddScoped<IUserProblemCompletionRepository, UserProblemCompletionRepository>();
+        services.AddScoped<IUserMilestoneProgressRepository, UserMilestoneProgressRepository>();
+        services.AddScoped<IProjectMilestoneRepository, ProjectMilestoneRepository>();
 
         services.AddHttpClient<IGitHubClient, GitHubClient>();
         services.AddSingleton<IDnsResolver, SystemDnsResolver>();
