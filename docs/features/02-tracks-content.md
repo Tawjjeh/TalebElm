@@ -93,6 +93,9 @@ public interface ITrackService
         int page = 1,
         int pageSize = 20,
         CancellationToken cancellationToken = default);
+    Task<TrackDetailResponse> GetByIdAsync(Guid trackId, CancellationToken cancellationToken = default);
+    Task PublishAsync(Guid id, CancellationToken cancellationToken = default);
+    Task ArchiveAsync(Guid id, CancellationToken cancellationToken = default);
 }
 
 public interface IModuleService
@@ -108,7 +111,7 @@ public interface ILessonService
 }
 ```
 
-**Implementation status:** `TrackService.GetAllAsync` and `CreateAsync`, `ModuleService.GetByTrackAsync`/`GetByIdAsync`, and `LessonService.GetByModuleAsync`/`GetByIdAsync` are implemented. `TrackRepository` reads, `ModuleRepository` queries, and `LessonRepository` queries are implemented. The services are not yet wired to controllers, and the published/unlocked filters belong to the API/progression work.
+**Implementation status:** `TrackService.GetAllAsync`, `CreateAsync`, `GetPagedAsync`, `GetByIdAsync`, `PublishAsync`, and `ArchiveAsync`, `ModuleService.GetByTrackAsync`/`GetByIdAsync`, and `LessonService.GetByModuleAsync`/`GetByIdAsync` are implemented. `TrackRepository` reads, `ModuleRepository` queries, and `LessonRepository` queries are implemented. Track reads, creation, and the Admin-only lifecycle routes are wired to controllers; Module/Lesson write endpoints and the published/unlocked filters belong to the API/progression work.
 
 ### Field length and default status rules
 
@@ -118,6 +121,22 @@ public interface ILessonService
 - `TrackService.CreateAsync` creates every new Track with
   `Status = TrackStatus.Draft`; keep this default so a Track is never published
   accidentally. Publishing is a separate explicit operation.
+
+### Track lifecycle rules
+
+`TrackService.PublishAsync` and `ArchiveAsync` enforce these transitions:
+
+| From | To | Guard |
+|---|---|---|
+| `Draft` | `Published` | The Track must contain at least one Module |
+| `Published` | `Archived` | Always allowed; learner enrollments and progress are preserved |
+| `Archived` | `Published` | Allowed, so an archived Track can be offered again |
+| `Published` | `Published` | Rejected with `400` |
+| `Archived` | `Archived` | Rejected with `400` |
+| `Draft` | `Archived` | Rejected with `400`; a Track must be published before it can be archived |
+
+A missing Track returns `404`. The routes are Admin-only and are the only way to
+change a Track's status; no request body carries a status value.
 
 ### Update and delete behavior (planned)
 
@@ -159,6 +178,8 @@ public interface ILessonService
 | `GET` | `/api/tracks` | Query params: `page` (default 1), `pageSize` (default 20, max 100) | `PagedTracksResponse` | `200`, `400` |
 | `POST` | `/api/tracks` | `CreateTrackRequest` (planned) | `TrackResponse` (planned) | Service exists; controller action has no body and throws |
 | `GET` | `/api/tracks/{id}` | — | `TrackResponse` (planned) | Planned: `200`, `404` |
+| `PATCH` | `/api/tracks/{trackId}/publish` | — | — | `200`, `400`, `401`, `403`, `404` |
+| `PATCH` | `/api/tracks/{trackId}/archive` | — | — | `200`, `400`, `401`, `403`, `404` |
 | `PUT` | `/api/tracks/{id}` | `UpdateTrackRequest` (planned) | `TrackResponse` (planned) | Planned: `200`, `400`, `404` |
 | `DELETE` | `/api/tracks/{id}` | — | — | Planned: `204`, `404` |
 | `GET` | `/api/tracks/{id}/modules` | — | `ModuleResponse[]` (planned) | Planned: `200`, `404` |
@@ -180,6 +201,7 @@ public interface ILessonService
 - `DELETE /api/modules/{id}` should fail with `409 Conflict` when Lessons, Exams, or learner progress depend on that Module.
 - `PUT` and `DELETE` routes for Modules and Lessons are planned contracts only. Update DTOs and validators exist, but no controller actions are implemented.
 - Learner-facing browse endpoints should return `404` for missing Track/Module/Lesson ids and `400` for invalid request payloads.
+- `PATCH /api/tracks/{trackId}/publish` and `/archive` require the `AdminOnly` policy: anonymous callers get `401`, Students get `403`, and Admins reach the service. Both routes return `400` when the lifecycle transition is not allowed and `404` for an unknown Track.
 
 ### Input Validation
 
@@ -192,7 +214,7 @@ public interface ILessonService
 | Exception | When Thrown |
 |---|---|
 | `NotFoundException` | Track / Module / Lesson lookup by ID returns `null` |
-| `ValidationException` | Missing required fields, duplicate `Order` values (planned) |
+| `ValidationException` | Missing required fields, duplicate `Order` values (planned), or a Track lifecycle transition that the rules above do not allow |
 | `NotImplementedException` | Remaining placeholder controller actions and unimplemented use cases |
 
 ## Related external resources

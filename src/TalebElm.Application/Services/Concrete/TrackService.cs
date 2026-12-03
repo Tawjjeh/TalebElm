@@ -4,6 +4,8 @@ using TalebElm.Application.Services.Abstraction;
 using TalebElm.Domain.Entities;
 using TalebElm.Domain.Enums;
 using TalebElm.Domain.Interfaces;
+using DomainNotFoundException = TalebElm.Domain.Exceptions.NotFoundException;
+using DomainValidationException = TalebElm.Domain.Exceptions.ValidationException;
 
 namespace TalebElm.Application.Services.Concrete;
 
@@ -95,5 +97,41 @@ public class TrackService(
                     module.Order,
                     module.TrackId))
                 .ToList());
+    }
+
+    public async Task PublishAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var track = await unitOfWork.Tracks.GetByIdAsync(id, cancellationToken);
+        if (track is null)
+            throw new DomainNotFoundException($"Track with id '{id}' was not found.");
+
+        if (track.Status == TrackStatus.Draft)
+        {
+            var modules = await unitOfWork.Modules.GetByTrackIdAsync(id, cancellationToken);
+            if (modules.Count == 0)
+                throw new DomainValidationException(
+                    "A track must contain at least one module before publishing.");
+        }
+        else if (track.Status != TrackStatus.Archived)
+        {
+            throw new DomainValidationException(
+                "The track cannot be published from its current status.");
+        }
+
+        track.Status = TrackStatus.Published;
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task ArchiveAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var track = await unitOfWork.Tracks.GetByIdAsync(id, cancellationToken);
+        if (track is null)
+            throw new DomainNotFoundException($"Track with id '{id}' was not found.");
+
+        if (track.Status != TrackStatus.Published)
+            throw new DomainValidationException("Only published tracks can be archived.");
+
+        track.Status = TrackStatus.Archived;
+        await unitOfWork.SaveChangesAsync(cancellationToken);
     }
 }
