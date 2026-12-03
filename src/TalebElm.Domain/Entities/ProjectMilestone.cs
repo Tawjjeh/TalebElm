@@ -13,7 +13,7 @@ public class ProjectMilestone : BaseEntity
     public CapstoneProject Project { get; set; } = null!;
     public Module? Module { get; set; }
 
-    private ProjectMilestone() { }
+    public ProjectMilestone() { }
 
     public ProjectMilestone(CapstoneProject project)
     {
