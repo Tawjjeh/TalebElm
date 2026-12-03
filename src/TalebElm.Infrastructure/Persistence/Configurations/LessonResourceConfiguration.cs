@@ -9,8 +9,6 @@ public class LessonResourceConfiguration : IEntityTypeConfiguration<LessonResour
     public void Configure(EntityTypeBuilder<LessonResource> builder)
     {
         builder.HasKey(r => r.Id);
-        builder.Property(r => r.Title).IsRequired().HasMaxLength(200);
-        builder.Property(r => r.Citation).HasMaxLength(500);
         builder.Property(r => r.Order).IsRequired();
 
         builder.ToTable(t => t.HasCheckConstraint(

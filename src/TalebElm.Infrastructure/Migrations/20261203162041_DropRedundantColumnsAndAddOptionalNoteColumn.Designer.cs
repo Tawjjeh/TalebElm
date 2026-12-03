@@ -11,7 +11,7 @@ using TalebElm.Infrastructure.Persistence;
 namespace TalebElm.Infrastructure.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261203150700_DropRedundantColumnsAndAddOptionalNoteColumn")]
+    [Migration("20261203162041_DropRedundantColumnsAndAddOptionalNoteColumn")]
     partial class DropRedundantColumnsAndAddOptionalNoteColumn
     {
         /// <inheritdoc />
@@ -245,32 +245,20 @@ namespace TalebElm.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("Citation")
-                        .HasMaxLength(500)
-                        .HasColumnType("TEXT");
-
                     b.Property<string>("CreatedAt")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("Kind")
-                        .HasColumnType("INTEGER");
-
                     b.Property<Guid>("LessonId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
                         .HasColumnType("TEXT");
 
                     b.Property<int>("Order")
                         .HasColumnType("INTEGER");
 
-                    b.Property<Guid?>("ResourceId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Url")
+                    b.Property<Guid>("ResourceId")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
@@ -934,7 +922,8 @@ namespace TalebElm.Infrastructure.Migrations
                     b.HasOne("TalebElm.Domain.Entities.Resource", "Resource")
                         .WithMany()
                         .HasForeignKey("ResourceId")
-                        .OnDelete(DeleteBehavior.Restrict);
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
                     b.Navigation("Lesson");
 

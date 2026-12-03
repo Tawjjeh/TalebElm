@@ -112,10 +112,12 @@ public class LessonServiceTests
             ModuleId = moduleId
         };
 
+        var resourceOneId = Guid.NewGuid();
+        var resourceTwoId = Guid.NewGuid();
         var resources = new List<LessonResource>
         {
-            new() { Id = Guid.NewGuid(), Title = "Video", Kind = LessonResourceKind.Video, Url = "https://example.com/video", Order = 2, LessonId = lessonId },
-            new() { Id = Guid.NewGuid(), Title = "Docs", Kind = LessonResourceKind.Documentation, Citation = "C# spec", Order = 1, LessonId = lessonId }
+            new() { Id = Guid.NewGuid(), ResourceId = resourceOneId, Order = 2, LessonId = lessonId, Resource = new Resource { Id = Guid.NewGuid(), Title = "Video", Kind = ResourceKind.Video, Url = "https://example.com/video" } },
+            new() { Id = Guid.NewGuid(), ResourceId = resourceTwoId, Order = 1, LessonId = lessonId, Resource = new Resource { Id = Guid.NewGuid(), Title = "Docs", Kind = ResourceKind.Documentation, Citation = "C# spec" } }
         };
 
         var lessons = new Mock<ILessonRepository>();
@@ -137,9 +139,9 @@ public class LessonServiceTests
         Assert.Equal("Introduction to C#", result.Content);
         Assert.Equal(3, result.Order);
         Assert.Equal(new[] { "Docs", "Video" }, result.Resources.Select(resource => resource.Title));
-        Assert.Equal(LessonResourceKind.Documentation, result.Resources[0].Kind);
+        Assert.Equal(ResourceKind.Documentation, result.Resources[0].Kind);
         Assert.Equal("C# spec", result.Resources[0].Citation);
-        Assert.Equal(LessonResourceKind.Video, result.Resources[1].Kind);
+        Assert.Equal(ResourceKind.Video, result.Resources[1].Kind);
         Assert.Equal("https://example.com/video", result.Resources[1].Url);
     }
 
