@@ -17,6 +17,17 @@ public class ModuleProblemConfiguration : IEntityTypeConfiguration<ModuleProblem
             .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.Property(mp => mp.Title)
+            .HasMaxLength(150)
+            .IsRequired();
+
+        builder.Property(mp => mp.ExternalIdentifier).HasMaxLength(100);
+
+        builder.HasOne(mp => mp.Module)
+            .WithMany()
+            .HasForeignKey(mp => mp.ModuleId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.ToTable(t =>
         {
             t.HasCheckConstraint("CK_ModuleProblems_GitHubTaskId_Value", "(Kind = 1 AND GitHubTaskId IS NULL) OR (Kind = 2 AND GitHubTaskId IS NOT NULL)");
