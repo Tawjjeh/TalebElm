@@ -62,7 +62,7 @@ Boundary notes: empty string passes `NOT NULL` in SQLite — hence the `CK_Users
 | C-4 | Ordering is strict and contiguous: `UNIQUE(TrackId, Order)` for Modules, `UNIQUE(ModuleId, Order)` for Lessons; `Order ≥ 1`; surviving siblings are re-sequenced to `1, 2, 3, …` in the same `UnitOfWork` transaction on insert/move/delete. | Unique indexes implemented; re-sequencing target (Decision 12) |
 | C-5 | Reordering a `Published` Track after learners started requires product approval. Progress rows are keyed by `ModuleId`, never by `Order`, so renames of positions never orphan history. | Target |
 | C-6 | Deletes never cascade learner data: `Track` with Modules/enrollments/progress, `Module` with Lessons/Exam/progress, `Lesson` with resources are blocked with `409 Conflict`. FKs use `DeleteBehavior.Restrict` (configured for Module→Track, Lesson→Module, Exam→Module, UserProgress→User/Module, TrackEnrollment→User/Track, LessonResource→Lesson). | Implemented (Restrict FKs, 409 via `UnitOfWork`) |
-| C-7 | Each `Lesson` has a `LessonType` (`Text`, `Video`, `Exercise`) stored as a column on `Lesson`, defaulting to `Text`. Values are 1-based: `Text = 1`, `Video = 2`, `Exercise = 3`. Content kind is read from this column, not inferred from `LessonResource` attachments. | Target (Decision 13) |
+| C-7 | Each `Lesson` has a `LessonType` (`Text`, `Video`, `Exercise`) stored as a column on `Lesson`, defaulting to `Text`. Values are 1-based: `Text = 1`, `Video = 2`, `Exercise = 3`. Content kind is read from this column, not inferred from `LessonResource` attachments. | Implemented (Decision 13) |
 
 ## 4. Enrollment
 
@@ -88,9 +88,9 @@ Boundary notes: empty string passes `NOT NULL` in SQLite — hence the `CK_Users
 
 | ID | Rule | Status |
 |---|---|---|
-| P-1 | Exactly one `UserProgress` row per (`UserId`, `ModuleId`), enforced by unique index. | Implemented |
+| P-1 | Exactly one `UserProgress` row per (`UserId`, `ModuleId`), enforced by unique index. Composite foreign keys require enrollment in the Module's Track. | Implemented |
 | P-2 | Unlock is forward-only, sticky, and gated by Decision 32. `UserProgress` uses sticky `PassedExam` and `CompletedRequiredProblems` (stored, default false). `examGate = !hasExam \|\| PassedExam`; `problemGate = !hasReq \|\| CompletedRequiredProblems`. The next Module unlocks only when `(hasExam \|\| hasReq)` and both gates and a next Module exist. A Module with neither exam nor required problems is unlocked only by Admin manual unlock. Adding a required problem later never re-locks anyone. The check runs after both events inside one UnitOfWork transaction, which commits even when nothing unlocks. | Target (Phase 3) |
-| P-3 | An `Admin` may manually unlock any Module for a learner (row created if missing, `Score`/`PassedExam`/`CompletedRequiredProblems` untouched) as an auditable support action. | Target |
+| P-3 | An `Admin` may manually unlock any Module for a learner (row created if missing, `Score`/`PassedExam`/`CompletedRequiredProblems` untouched) as an auditable support action. | Implemented (service `AdminUnlockAsync` + `POST /api/progress/unlock`, `AdminOnly`) |
 | P-4 | Locked content returns `403 Forbidden` (exists but not allowed), never `404`. One learner never sees or changes another's progress (`403` on cross-access). | Target (API) |
 | P-5 | Track completion is derived automatically, not stored: all Modules in the Track have `PassedExam = true` and `CompletedRequiredProblems = true`, plus all capstone `ProjectMilestone`s verified. No completion record exists in the MVP. | Target (Decision 27) |
 
@@ -115,6 +115,7 @@ Boundary notes: empty string passes `NOT NULL` in SQLite — hence the `CK_Users
 | X-4 | Automated GitHub tasks (CodeCrafters-style): learner links GitHub via OAuth (numeric ID stored), generates repo from official template, pushes to default branch. Platform verifies repo owner, template provenance, Actions workflow success, and blob/tree SHAs against `TaskVersion`. Zero manual gating. | Target (Decision 24/35) |
 | X-5 | Problem difficulty calibration: `ModuleProblem` caches Codeforces rating. First Module problems must be rated ≤800, rising gradually. Content guideline and soft validator warning. | Target (Decision 28) |
 | X-6 | External service outages (Codeforces or GitHub down/throttled) return a fail-safe 503 response and alter NO learner state. | Target (Decision 31) |
+| X-7 | A stored `UserProblemCompletion` must match a `UserProgress` row for the learner and the problem's Module. Accepted solves from before the learner started the Module still count under Decision 29. | Implemented (database constraint) |
 
 ## 9. Cumulative capstone projects
 
