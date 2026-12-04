@@ -2,6 +2,7 @@ using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.OpenApi;
+using TalebElm.Api.BackgroundServices;
 using TalebElm.Api.Authentication;
 using TalebElm.Api.Middlewares;
 using TalebElm.Api.Services;
@@ -75,6 +76,9 @@ builder.Services
 
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApplication();
+builder.Services.Configure<LinkHealthCheckOptions>(
+    builder.Configuration.GetSection(LinkHealthCheckOptions.SectionName));
+builder.Services.AddHostedService<LinkHealthCheckHostedService>();
 builder.Services.AddJwtBearerAuthentication();
 
 builder.Services.AddAuthorization(options =>
