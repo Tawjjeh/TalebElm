@@ -35,6 +35,8 @@ public static class DependencyInjection
         services.AddScoped<ITechnologyRepository, TechnologyRepository>();
         services.AddScoped<IResourceRepository, ResourceRepository>();
         services.AddScoped<IUserExternalAccountRepository, UserExternalAccountRepository>();
+        services.AddScoped<IModuleProblemRepository, ModuleProblemRepository>();
+        services.AddScoped<IUserProblemCompletionRepository, UserProblemCompletionRepository>();
 
         services.Configure<CodeforcesOptions>(configuration.GetSection(CodeforcesOptions.SectionName));
 
@@ -49,6 +51,19 @@ public static class DependencyInjection
             .AddStandardResilienceHandler();
       
         services.AddHttpClient<IGitHubClient, GitHubClient>();
+        services.AddSingleton<IDnsResolver, SystemDnsResolver>();
+        services.AddSingleton<PerHostRequestSpacer>();
+        services.AddHttpClient<ILinkHealthChecker, LinkHealthChecker>()
+            .ConfigurePrimaryHttpMessageHandler(sp =>
+            {
+                var dnsResolver = sp.GetRequiredService<IDnsResolver>();
+                return new SocketsHttpHandler
+                {
+                    AllowAutoRedirect = false,
+                    ConnectCallback = (context, ct) =>
+                        LinkHealthChecker.ConnectWithSsrfGuardAsync(context, dnsResolver, ct)
+                };
+            });
 
         return services;
     }
