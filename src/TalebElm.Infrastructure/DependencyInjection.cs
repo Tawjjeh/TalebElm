@@ -1,14 +1,14 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http.Resilience;
+using Microsoft.Extensions.Options;
 using TalebElm.Application.Services.Abstraction;
 using TalebElm.Domain.Interfaces;
 using TalebElm.Infrastructure.Persistence;
 using TalebElm.Infrastructure.Persistence.Repositories;
 using TalebElm.Infrastructure.Repositories;
-using Microsoft.Extensions.Http.Resilience;
 using TalebElm.Infrastructure.Services;
-using Microsoft.Extensions.Options;
 
 namespace TalebElm.Infrastructure;
 
@@ -49,7 +49,7 @@ public static class DependencyInjection
                 client.DefaultRequestHeaders.UserAgent.ParseAdd("TalebElm/1.0");
             })
             .AddStandardResilienceHandler();
-      
+
         services.AddHttpClient<IGitHubClient, GitHubClient>();
         services.AddSingleton<IDnsResolver, SystemDnsResolver>();
         services.AddSingleton<PerHostRequestSpacer>();

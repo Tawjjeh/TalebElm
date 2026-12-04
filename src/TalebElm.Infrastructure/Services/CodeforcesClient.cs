@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Polly.Timeout;
 using TalebElm.Application.DTOs.External;
 using TalebElm.Application.Services.Abstraction;
 using TalebElm.Domain.Exceptions;
@@ -68,6 +69,11 @@ public class CodeforcesClient(HttpClient httpClient) : ICodeforcesClient
         }
         catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
         {
+            throw new ExternalServiceUnavailableException("The Codeforces request timed out.", ex);
+        }
+        catch (TimeoutRejectedException ex)
+        {
+            // The resilience handler's attempt or total timeout fired before HttpClient.Timeout.
             throw new ExternalServiceUnavailableException("The Codeforces request timed out.", ex);
         }
     }

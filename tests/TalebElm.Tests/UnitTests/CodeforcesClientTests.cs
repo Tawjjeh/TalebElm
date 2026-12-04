@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using Polly.Timeout;
 using TalebElm.Domain.Exceptions;
 using TalebElm.Infrastructure.Services;
 
@@ -82,6 +83,14 @@ public class CodeforcesClientTests
     public async Task GetUserProfileAsync_MapsTimeoutToExternalServiceUnavailable()
     {
         var (client, _) = Create(_ => throw new TaskCanceledException("timeout"));
+
+        await Assert.ThrowsAsync<ExternalServiceUnavailableException>(() => client.GetUserProfileAsync("tourist"));
+    }
+
+    [Fact]
+    public async Task GetUserProfileAsync_MapsResilienceTimeoutToExternalServiceUnavailable()
+    {
+        var (client, _) = Create(_ => throw new TimeoutRejectedException("attempt timeout"));
 
         await Assert.ThrowsAsync<ExternalServiceUnavailableException>(() => client.GetUserProfileAsync("tourist"));
     }
@@ -182,6 +191,14 @@ public class CodeforcesClientTests
     public async Task GetUserSubmissionsAsync_MapsTimeout()
     {
         var (client, _) = Create(_ => throw new TaskCanceledException("timeout"));
+
+        await Assert.ThrowsAsync<ExternalServiceUnavailableException>(() => client.GetUserSubmissionsAsync("tourist", 1, 10));
+    }
+
+    [Fact]
+    public async Task GetUserSubmissionsAsync_MapsResilienceTimeout()
+    {
+        var (client, _) = Create(_ => throw new TimeoutRejectedException("attempt timeout"));
 
         await Assert.ThrowsAsync<ExternalServiceUnavailableException>(() => client.GetUserSubmissionsAsync("tourist", 1, 10));
     }
