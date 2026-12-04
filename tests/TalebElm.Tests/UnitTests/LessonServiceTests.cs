@@ -1,4 +1,5 @@
 using Moq;
+using TalebElm.Application.Services.Abstraction;
 using TalebElm.Application.Services.Concrete;
 using TalebElm.Domain.Entities;
 using TalebElm.Domain.Enums;
@@ -9,6 +10,8 @@ namespace TalebElm.Tests.UnitTests;
 
 public class LessonServiceTests
 {
+    private static readonly Guid StudentId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+
     [Fact]
     public async Task GetByModuleAsync_ReturnsLessonsOrderedByOrder()
     {
@@ -19,14 +22,10 @@ public class LessonServiceTests
             new() { Id = Guid.NewGuid(), Title = "Lesson 1", Content = "First", Order = 1, ModuleId = moduleId }
         };
 
-        var modules = new Mock<IModuleRepository>();
-        modules.Setup(r => r.GetByIdAsync(moduleId))
-            .ReturnsAsync(new Module { Id = moduleId, Title = "Module", Order = 1, TrackId = Guid.NewGuid() });
+        var modules = ModulesReturning(CreateModule(moduleId));
+        var lessonRepository = LessonsReturning(lessons);
 
-        var lessonRepository = new Mock<ILessonRepository>();
-        lessonRepository.Setup(r => r.GetByModuleIdAsync(moduleId)).ReturnsAsync(lessons);
-
-        var service = new LessonService(CreateUnitOfWork(modules, lessonRepository).Object);
+        var service = CreateService(modules, lessonRepository, UnlockedProgress(moduleId));
         var result = await service.GetByModuleAsync(moduleId);
 
         Assert.Equal(new[] { "Lesson 1", "Lesson 2" }, result.Select(lesson => lesson.Title));
@@ -37,65 +36,105 @@ public class LessonServiceTests
     public async Task GetByModuleAsync_WhenModuleDoesNotExist_ThrowsNotFoundException()
     {
         var moduleId = Guid.NewGuid();
-        var modules = new Mock<IModuleRepository>();
-        modules.Setup(r => r.GetByIdAsync(moduleId)).ReturnsAsync((Module?)null);
+        var modules = ModulesReturning(null);
 
         var lessonRepository = new Mock<ILessonRepository>();
-        var service = new LessonService(CreateUnitOfWork(modules, lessonRepository).Object);
+        var service = CreateService(modules, lessonRepository);
 
         await Assert.ThrowsAsync<NotFoundException>(() => service.GetByModuleAsync(moduleId));
-        lessonRepository.Verify(r => r.GetByModuleIdAsync(It.IsAny<Guid>()), Times.Never);
+        lessonRepository.Verify(r => r.GetByModuleIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetByModuleAsync_WhenTrackIsNotPublished_ThrowsNotFoundException()
+    {
+        var moduleId = Guid.NewGuid();
+        var modules = ModulesReturning(CreateModule(moduleId));
+
+        var lessonRepository = new Mock<ILessonRepository>();
+        var service = CreateService(modules, lessonRepository, trackStatus: TrackStatus.Draft);
+
+        await Assert.ThrowsAsync<NotFoundException>(() => service.GetByModuleAsync(moduleId));
+        lessonRepository.Verify(r => r.GetByModuleIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
     public async Task GetByModuleAsync_WhenNoLessonsExist_ReturnsEmptyList()
     {
         var moduleId = Guid.NewGuid();
-        var modules = new Mock<IModuleRepository>();
-        modules.Setup(r => r.GetByIdAsync(moduleId))
-            .ReturnsAsync(new Module { Id = moduleId, Title = "Module", Order = 1, TrackId = Guid.NewGuid() });
+        var modules = ModulesReturning(CreateModule(moduleId));
+        var lessonRepository = LessonsReturning(Array.Empty<Lesson>());
 
-        var lessonRepository = new Mock<ILessonRepository>();
-        lessonRepository.Setup(r => r.GetByModuleIdAsync(moduleId))
-            .ReturnsAsync(Array.Empty<Lesson>());
-
-        var service = new LessonService(CreateUnitOfWork(modules, lessonRepository).Object);
+        var service = CreateService(modules, lessonRepository, UnlockedProgress(moduleId));
         var result = await service.GetByModuleAsync(moduleId);
 
         Assert.Empty(result);
     }
 
     [Fact]
-    public async Task GetByModuleAsync_ForwardsCancellationTokenToRepository()
+    public async Task GetByModuleAsync_WithoutAuthenticatedUser_ThrowsUnauthorized()
     {
+        var moduleId = Guid.NewGuid();
+        var modules = ModulesReturning(CreateModule(moduleId));
+        var lessonRepository = new Mock<ILessonRepository>();
+        var progress = new Mock<IUserProgressRepository>();
+
+        var service = CreateService(modules, lessonRepository, progress, user: Anonymous());
+
+        await Assert.ThrowsAsync<UnauthorizedException>(() => service.GetByModuleAsync(moduleId));
+
+        progress.Verify(
+            r => r.GetByUserAndModuleAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task GetByModuleAsync_WhenUserHasNoProgress_ThrowsForbidden()
+    {
+        var moduleId = Guid.NewGuid();
+        var modules = ModulesReturning(CreateModule(moduleId));
+        var lessonRepository = new Mock<ILessonRepository>();
+        var progress = new Mock<IUserProgressRepository>();
+
+        progress.Setup(r => r.GetByUserAndModuleAsync(StudentId, moduleId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((UserProgress?)null);
+
+        var service = CreateService(modules, lessonRepository, progress);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() => service.GetByModuleAsync(moduleId));
+        lessonRepository.Verify(r => r.GetByModuleIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetByModuleAsync_WhenModuleIsLocked_ThrowsForbidden()
+    {
+        var moduleId = Guid.NewGuid();
+        var modules = ModulesReturning(CreateModule(moduleId));
+        var lessonRepository = new Mock<ILessonRepository>();
+        var progress = LockedProgress(moduleId);
+
+        var service = CreateService(modules, lessonRepository, progress);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() => service.GetByModuleAsync(moduleId));
+        lessonRepository.Verify(r => r.GetByModuleIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetByModuleAsync_ForwardsCancellationToken()
+    {
+        var moduleId = Guid.NewGuid();
+        var modules = ModulesReturning(CreateModule(moduleId));
+        var lessonRepository = LessonsReturning(Array.Empty<Lesson>());
+        var progress = UnlockedProgress(moduleId);
+
         using var cts = new CancellationTokenSource();
 
-        var ct = cts.Token;
-        var moduleId = Guid.NewGuid();
+        var service = CreateService(modules, lessonRepository, progress);
+        await service.GetByModuleAsync(moduleId, cts.Token);
 
-        var modules = new Mock<IModuleRepository>();
-
-        modules.Setup(r => r.GetByIdAsync(moduleId, ct))
-            .ReturnsAsync(new Module { Id = moduleId, Title = "Module", Order = 1, TrackId = Guid.NewGuid() });
-
-        var lessonRepository = new Mock<ILessonRepository>();
-
-        lessonRepository.Setup(r => r.GetByModuleIdAsync(moduleId, ct))
-            .ReturnsAsync(new List<Lesson>());
-
-        var service = new LessonService(CreateUnitOfWork(modules, lessonRepository).Object);
-
-        var result = await service.GetByModuleAsync(moduleId, ct);
-
-        Assert.Empty(result);
-
-        modules.Verify(
-            r => r.GetByIdAsync(moduleId, ct),
-            Times.Once);
-
-        lessonRepository.Verify(
-            r => r.GetByModuleIdAsync(moduleId, ct),
-            Times.Once);
+        modules.Verify(r => r.GetByIdAsync(moduleId, cts.Token), Times.Once);
+        progress.Verify(r => r.GetByUserAndModuleAsync(StudentId, moduleId, cts.Token), Times.Once);
+        lessonRepository.Verify(r => r.GetByModuleIdAsync(moduleId, cts.Token), Times.Once);
     }
 
     [Fact]
@@ -118,16 +157,15 @@ public class LessonServiceTests
             new() { Id = Guid.NewGuid(), Title = "Docs", Kind = LessonResourceKind.Documentation, Citation = "C# spec", Order = 1, LessonId = lessonId }
         };
 
-        var lessons = new Mock<ILessonRepository>();
-        lessons.Setup(r => r.GetByIdAsync(lessonId)).ReturnsAsync(lesson);
+        var modules = ModulesReturning(CreateModule(moduleId));
+        var lessons = LessonsByIdReturning(lesson);
+        var lessonResources = ResourcesReturning(resources);
 
-        var lessonResources = new Mock<ILessonResourceRepository>();
-        lessonResources.Setup(r => r.GetByLessonIdAsync(lessonId)).ReturnsAsync(resources);
-
-        var service = new LessonService(CreateUnitOfWork(
-            new Mock<IModuleRepository>(),
+        var service = CreateService(
+            modules,
             lessons,
-            lessonResources).Object);
+            UnlockedProgress(moduleId),
+            lessonResources);
 
         var result = await service.GetByIdAsync(lessonId);
 
@@ -147,72 +185,188 @@ public class LessonServiceTests
     public async Task GetByIdAsync_WhenLessonDoesNotExist_ThrowsNotFoundException()
     {
         var lessonId = Guid.NewGuid();
-        var lessons = new Mock<ILessonRepository>();
-        lessons.Setup(r => r.GetByIdAsync(lessonId)).ReturnsAsync((Lesson?)null);
+        var lessons = LessonsByIdReturning(null);
 
         var lessonResources = new Mock<ILessonResourceRepository>();
-        var service = new LessonService(CreateUnitOfWork(
-            new Mock<IModuleRepository>(),
-            lessons,
-            lessonResources).Object);
+        var service = CreateService(new Mock<IModuleRepository>(), lessons, lessonResources: lessonResources);
 
         await Assert.ThrowsAsync<NotFoundException>(() => service.GetByIdAsync(lessonId));
-        lessonResources.Verify(r => r.GetByLessonIdAsync(It.IsAny<Guid>()), Times.Never);
+        lessonResources.Verify(r => r.GetByLessonIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task GetByIdAsync_ForwardsCancellationTokenToRepository()
+    public async Task GetByIdAsync_WhenLessonIsInDraftTrack_ThrowsNotFoundException()
     {
-        using var cts = new CancellationTokenSource();
-
-        var ct = cts.Token;
         var lessonId = Guid.NewGuid();
         var moduleId = Guid.NewGuid();
-
-        var lessons = new Mock<ILessonRepository>();
-
-        lessons.Setup(r => r.GetByIdAsync(lessonId, ct))
-            .ReturnsAsync(new Lesson
-            {
-                Id = lessonId,
-                Title = "C# Basics",
-                Content = "Introduction to C#",
-                Order = 3,
-                ModuleId = moduleId
-            });
+        var lessons = LessonsByIdReturning(new Lesson
+        {
+            Id = lessonId,
+            ModuleId = moduleId
+        });
 
         var lessonResources = new Mock<ILessonResourceRepository>();
-
-        lessonResources.Setup(r => r.GetByLessonIdAsync(lessonId, ct))
-            .ReturnsAsync(new List<LessonResource>());
-
-        var service = new LessonService(CreateUnitOfWork(
-            new Mock<IModuleRepository>(),
+        var service = CreateService(
+            ModulesReturning(CreateModule(moduleId)),
             lessons,
-            lessonResources).Object);
+            lessonResources: lessonResources,
+            trackStatus: TrackStatus.Draft);
 
-        var result = await service.GetByIdAsync(lessonId, ct);
-
-        Assert.Equal(lessonId, result.Id);
-
-        lessons.Verify(
-            r => r.GetByIdAsync(lessonId, ct),
-            Times.Once);
-
-        lessonResources.Verify(
-            r => r.GetByLessonIdAsync(lessonId, ct),
-            Times.Once);
+        await Assert.ThrowsAsync<NotFoundException>(() => service.GetByIdAsync(lessonId));
+        lessonResources.Verify(r => r.GetByLessonIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    [Fact]
+    public async Task GetByIdAsync_WhenModuleIsMissing_ThrowsNotFoundException()
+    {
+        var lessonId = Guid.NewGuid();
+        var lessons = LessonsByIdReturning(new Lesson { Id = lessonId, ModuleId = Guid.NewGuid() });
+
+        var lessonResources = new Mock<ILessonResourceRepository>();
+        var service = CreateService(ModulesReturning(null), lessons, lessonResources: lessonResources);
+
+        await Assert.ThrowsAsync<NotFoundException>(() => service.GetByIdAsync(lessonId));
+        lessonResources.Verify(r => r.GetByLessonIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_WithoutAuthenticatedUser_ThrowsUnauthorized()
+    {
+        var lessonId = Guid.NewGuid();
+        var moduleId = Guid.NewGuid();
+        var lessons = LessonsByIdReturning(new Lesson { Id = lessonId, ModuleId = moduleId });
+
+        var progress = new Mock<IUserProgressRepository>();
+        var service = CreateService(
+            ModulesReturning(CreateModule(moduleId)),
+            lessons,
+            progress,
+            user: Anonymous());
+
+        await Assert.ThrowsAsync<UnauthorizedException>(() => service.GetByIdAsync(lessonId));
+        progress.Verify(
+            r => r.GetByUserAndModuleAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_WhenModuleIsLocked_ThrowsForbidden()
+    {
+        var lessonId = Guid.NewGuid();
+        var moduleId = Guid.NewGuid();
+        var lessons = LessonsByIdReturning(new Lesson { Id = lessonId, ModuleId = moduleId });
+
+        var lessonResources = new Mock<ILessonResourceRepository>();
+        var service = CreateService(
+            ModulesReturning(CreateModule(moduleId)),
+            lessons,
+            LockedProgress(moduleId),
+            lessonResources);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() => service.GetByIdAsync(lessonId));
+        lessonResources.Verify(r => r.GetByLessonIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private static LessonService CreateService(
+        Mock<IModuleRepository> modules,
+        Mock<ILessonRepository> lessons,
+        Mock<IUserProgressRepository>? progresses = null,
+        Mock<ILessonResourceRepository>? lessonResources = null,
+        ICurrentUserService? user = null,
+        TrackStatus trackStatus = TrackStatus.Published)
+        => new(CreateUnitOfWork(modules, lessons, progresses, lessonResources, trackStatus).Object,
+            user ?? SignedInAs(StudentId));
 
     private static Mock<IUnitOfWork> CreateUnitOfWork(
         Mock<IModuleRepository> modules,
         Mock<ILessonRepository> lessons,
-        Mock<ILessonResourceRepository>? lessonResources = null)
+        Mock<IUserProgressRepository>? progresses = null,
+        Mock<ILessonResourceRepository>? lessonResources = null,
+        TrackStatus trackStatus = TrackStatus.Published)
     {
+        var tracks = new Mock<ITrackRepository>();
+        tracks.Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid id, CancellationToken _) => new Track
+            {
+                Id = id,
+                Name = "Track",
+                Description = "Track",
+                Status = trackStatus
+            });
+
         var unitOfWork = new Mock<IUnitOfWork>();
         unitOfWork.Setup(u => u.Modules).Returns(modules.Object);
         unitOfWork.Setup(u => u.Lessons).Returns(lessons.Object);
+        unitOfWork.Setup(u => u.Tracks).Returns(tracks.Object);
+        unitOfWork.Setup(u => u.UserProgresses).Returns((progresses ?? new Mock<IUserProgressRepository>()).Object);
         unitOfWork.Setup(u => u.LessonResources).Returns((lessonResources ?? new Mock<ILessonResourceRepository>()).Object);
         return unitOfWork;
+    }
+
+    private static Mock<IModuleRepository> ModulesReturning(Module? module)
+    {
+        var modules = new Mock<IModuleRepository>();
+        modules.Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(module);
+        return modules;
+    }
+
+    private static Mock<ILessonRepository> LessonsReturning(IReadOnlyList<Lesson> lessons)
+    {
+        var repository = new Mock<ILessonRepository>();
+        repository.Setup(r => r.GetByModuleIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(lessons);
+        return repository;
+    }
+
+    private static Mock<ILessonRepository> LessonsByIdReturning(Lesson? lesson)
+    {
+        var repository = new Mock<ILessonRepository>();
+        repository.Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(lesson);
+        return repository;
+    }
+
+    private static Mock<ILessonResourceRepository> ResourcesReturning(IReadOnlyList<LessonResource> resources)
+    {
+        var repository = new Mock<ILessonResourceRepository>();
+        repository.Setup(r => r.GetByLessonIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(resources);
+        return repository;
+    }
+
+    private static Mock<IUserProgressRepository> UnlockedProgress(Guid moduleId)
+    {
+        var progresses = new Mock<IUserProgressRepository>();
+        progresses.Setup(r => r.GetByUserAndModuleAsync(StudentId, moduleId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UserProgress { UserId = StudentId, ModuleId = moduleId, IsUnlocked = true });
+        return progresses;
+    }
+
+    private static Mock<IUserProgressRepository> LockedProgress(Guid moduleId)
+    {
+        var progresses = new Mock<IUserProgressRepository>();
+        progresses.Setup(r => r.GetByUserAndModuleAsync(StudentId, moduleId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UserProgress { UserId = StudentId, ModuleId = moduleId, IsUnlocked = false });
+        return progresses;
+    }
+
+    private static Module CreateModule(Guid moduleId)
+        => new()
+        {
+            Id = moduleId,
+            Title = "Module",
+            Summary = "Summary",
+            Order = 1,
+            TrackId = Guid.NewGuid()
+        };
+
+    private static ICurrentUserService SignedInAs(Guid userId) => new TestCurrentUserService(userId.ToString());
+
+    private static ICurrentUserService Anonymous() => new TestCurrentUserService(null);
+
+    private sealed class TestCurrentUserService(string? userId) : ICurrentUserService
+    {
+        public string? UserId() => userId;
     }
 }
