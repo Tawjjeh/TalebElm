@@ -1,7 +1,7 @@
-
 namespace TalebElm.Domain.Exceptions;
 
-public class ForbiddenExcpetion : DomainException
+public class ForbiddenException : DomainException
 {
-    public ForbiddenExcpetion(string message) : base(message) {}
+    public ForbiddenException(string message) : base(message)
+    { }
 }

@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TalebElm.Application.DTOs;
 using TalebElm.Application.Services.Abstraction;
-using NotImplementedException = TalebElm.Domain.Exceptions.NotImplementedException;
 
 namespace TalebElm.Api.Controllers;
 
@@ -9,14 +9,16 @@ namespace TalebElm.Api.Controllers;
 [Route("api/[controller]")]
 public class LessonsController(ILessonService lessonService) : ControllerBase
 {
-    [HttpGet("{lessonId}")]
+    [HttpGet("{lessonId:guid}")]
     [Authorize(Policy = "StudentOnly")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
+    [ProducesResponseType(typeof(LessonDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetLessonAsync(Guid lessonId)
     {
-        var lessons = await lessonService.GetByIdAsync(lessonId, HttpContext.RequestAborted);
+        var lesson = await lessonService.GetByIdAsync(lessonId, HttpContext.RequestAborted);
 
-        return Ok(lessons);
+        return Ok(lesson);
     }
 }

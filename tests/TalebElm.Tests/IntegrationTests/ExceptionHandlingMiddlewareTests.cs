@@ -48,7 +48,7 @@ public class ExceptionHandlingMiddlewareTests
     [Fact]
     public async Task InvokeAsync_WhenForbiddenExceptionThrown_MapsTo403Problem()
     {
-        var (statusCode, contentType, body) = await InvokeAsync(new ForbiddenExcpetion("Module is locked."));
+        var (statusCode, contentType, body) = await InvokeAsync(new ForbiddenException("Module is locked."));
 
         Assert.Equal(StatusCodes.Status403Forbidden, statusCode);
         Assert.Equal("application/problem+json", contentType);

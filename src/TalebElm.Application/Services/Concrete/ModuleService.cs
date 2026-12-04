@@ -1,6 +1,6 @@
-
 using TalebElm.Application.DTOs;
 using TalebElm.Application.Services.Abstraction;
+using TalebElm.Domain.Enums;
 using TalebElm.Domain.Exceptions;
 using TalebElm.Domain.Interfaces;
 
@@ -13,7 +13,7 @@ public class ModuleService(IUnitOfWork unitOfWork) : IModuleService
         CancellationToken ct = default)
     {
         var track = await unitOfWork.Tracks.GetByIdAsync(trackId, ct);
-        if (track is null || track.Status != Domain.Enums.TrackStatus.Published)
+        if (track is null || track.Status != TrackStatus.Published)
         {
             throw new NotFoundException(
                 $"Track with id '{trackId}' was not found.");

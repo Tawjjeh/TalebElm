@@ -1,10 +1,9 @@
 using FluentValidation;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using TalebElm.Api.Services;
 using TalebElm.Application;
-using TalebElm.Application.DTOs;
 using TalebElm.Application.Services.Abstraction;
+using TalebElm.Application.DTOs;
 using TalebElm.Domain.Interfaces;
 using TalebElm.Infrastructure;
 

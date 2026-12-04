@@ -1,6 +1,3 @@
-using System.Text;
-using System.Xml.XPath;
-using TalebElm.Api.Services;
 using TalebElm.Application.DTOs;
 using TalebElm.Application.Services.Abstraction;
 using TalebElm.Domain.Enums;
@@ -15,15 +12,14 @@ public class LessonService(IUnitOfWork unitOfWork, ICurrentUserService userServi
     {
         var module = await unitOfWork.Modules.GetByIdAsync(moduleId, ct);
 
-        if (module is null || module.Track.Status != Domain.Enums.TrackStatus.Published)
+        if (module is null || !await IsPublishedTrackAsync(module.TrackId, ct))
+        {
             throw new NotFoundException($"Module with id '{moduleId}' was not found.");
+        }
 
-        var userProgress = await unitOfWork.UserProgresses.GetByUserAndModuleAsync(CurrentUserId(), moduleId, ct);
+        await EnsureUnlockedAsync(moduleId, ct);
 
-        if (userProgress is null || userProgress.IsUnlocked == false)
-            throw new ForbiddenExcpetion("You are not allowed to access this module.");
-
-        var lessons = await unitOfWork.Lessons.GetByModuleIdAsync(moduleId,ct);
+        var lessons = await unitOfWork.Lessons.GetByModuleIdAsync(moduleId, ct);
 
         return lessons
             .OrderBy(lesson => lesson.Order)
@@ -33,16 +29,21 @@ public class LessonService(IUnitOfWork unitOfWork, ICurrentUserService userServi
 
     public async Task<LessonDetailResponse> GetByIdAsync(Guid id, CancellationToken ct = default)
     {
-        var lesson = await unitOfWork.Lessons.GetByIdAsync(id,ct);
+        var lesson = await unitOfWork.Lessons.GetByIdAsync(id, ct);
 
-        if (lesson is null || lesson.Module.Track.Status != TrackStatus.Published)
+        if (lesson is null)
         {
             throw new NotFoundException($"Lesson with id '{id}' was not found.");
         }
 
-        var userProgress = await unitOfWork.UserProgresses.GetByUserAndModuleAsync(CurrentUserId(), lesson.ModuleId, ct);
-        if (userProgress is null || userProgress.IsUnlocked == false)
-            throw new ForbiddenExcpetion("You are not allowed to access this module.");
+        var module = await unitOfWork.Modules.GetByIdAsync(lesson.ModuleId, ct);
+
+        if (module is null || !await IsPublishedTrackAsync(module.TrackId, ct))
+        {
+            throw new NotFoundException($"Lesson with id '{id}' was not found.");
+        }
+
+        await EnsureUnlockedAsync(lesson.ModuleId, ct);
 
         var resources = await unitOfWork.LessonResources.GetByLessonIdAsync(id, ct);
 
@@ -64,6 +65,21 @@ public class LessonService(IUnitOfWork unitOfWork, ICurrentUserService userServi
             lesson.Content,
             lesson.Order,
             resourceResponses);
+    }
+
+    private async Task<bool> IsPublishedTrackAsync(Guid trackId, CancellationToken ct)
+    {
+        var track = await unitOfWork.Tracks.GetByIdAsync(trackId, ct);
+
+        return track is { Status: TrackStatus.Published };
+    }
+
+    private async Task EnsureUnlockedAsync(Guid moduleId, CancellationToken ct)
+    {
+        var userProgress = await unitOfWork.UserProgresses.GetByUserAndModuleAsync(CurrentUserId(), moduleId, ct);
+
+        if (userProgress is not { IsUnlocked: true })
+            throw new ForbiddenException("You are not allowed to access this module.");
     }
 
     private Guid CurrentUserId()

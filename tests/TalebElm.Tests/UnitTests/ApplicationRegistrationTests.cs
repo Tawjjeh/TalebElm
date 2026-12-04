@@ -1,6 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
-using TalebElm.Api.Services;
 using TalebElm.Application;
 using TalebElm.Application.Services.Abstraction;
 using TalebElm.Domain.Interfaces;
