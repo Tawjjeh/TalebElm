@@ -2,7 +2,7 @@
 
 ## 1. MVP Scope & Objective
 
-Let a learner choose a software-learning Track, then study its Modules and Lessons in order. Track listing is live at `GET /api/tracks`. Enrollment and lesson reads exist as Application services, but their HTTP endpoints are still target.
+Let a learner choose a software-learning Track, then study its Modules and Lessons in order. Track listing is live at `GET /api/tracks`. Enrollment and the nested Module/Lesson read endpoints are live.
 
 ## 2. Database & Domain Contract (Owned by DB/Domain Team)
 
@@ -59,7 +59,7 @@ public interface ILessonRepository : IRepository<Lesson> { }
 - `TrackConfiguration`, `ModuleConfiguration`, and `LessonConfiguration` map the relationships above through navigation properties with `DeleteBehavior.Restrict`.
 - Enforce `UNIQUE(TrackId, Order)` (Modules), `UNIQUE(ModuleId, Order)` (Lessons), and `UNIQUE(ModuleId)` (Exams) as unique indexes.
 - `AppDbContext` lives at `Infrastructure/Persistence/DbContext/AppDbContext.cs`; configurations at `Infrastructure/Persistence/Configurations/`; repository implementations at `Infrastructure/Persistence/Repositories/`.
-- Ordering is applied by `ModuleRepository.GetByTrackIdAsync`; duplicate `Order` values are rejected by both Application validators and the unique indexes.
+- Ordering is applied by `ModuleRepository.GetByTrackIdAsync` for reads; ordering maintenance loads tracked siblings via `GetByTrackIdForUpdateAsync` / `GetByModuleIdForUpdateAsync` and shifts them with `SiblingOrdering`. Duplicate `Order` values are rejected by both Application validators and the unique indexes.
 
 ## 3. Application Contracts (Shared / Joint Ownership)
 
@@ -143,14 +143,24 @@ change a Track's status; no request body carries a status value.
 - Reject deleting a Track while it still has Modules. Return `409 Conflict` until an explicit archive/cascade-delete policy is approved.
 - Reject deleting a Track that has learner enrollment/progress data. Preserve learner history instead of cascading deletes.
 - Reject deleting a Module while it still has Lessons, an assigned Exam, or learner progress rows. Return `409 Conflict`.
-- Updating a Module must preserve unique ordering within its Track; changing `Order` may require shifting sibling Modules.
+- Updating a Module must preserve unique ordering within its Track; changing `Order` may require shifting sibling Modules. Shared helpers for this exist in `Application/Ordering/SiblingOrdering.cs` (`PrepareInsert`, `PrepareDelete`, `MoveAsync`); the module/lesson create/update/delete service methods that call them are target (#282, #284).
 - Deleting a Module must re-sequence the remaining sibling Modules so their
   `Order` values stay contiguous (`1, 2, 3, ...`) and free of gaps, otherwise
-  learner progress rows keyed to old orders become confusing.
-- Deleting a Lesson is allowed only after confirming no downstream content linkage depends on it; re-sequence remaining Lessons in the Module after deletion.
+  learner progress rows keyed to old orders become confusing. `SiblingOrdering.PrepareDelete` does the compaction after the #251 conflict guards.
+- Deleting a Lesson is allowed only after confirming no downstream content linkage depends on it; re-sequence remaining Lessons in the Module after deletion (`SiblingOrdering.PrepareDelete`).
 - Updating a Lesson can change title/content/type/order, but it must remain scoped to one Module unless a separate move operation is designed.
 - When a Module or Lesson `Order` changes, shift siblings within the same parent
   in the same `UnitOfWork` transaction so no two siblings share an `Order`.
+  `SiblingOrdering` implements this: insert/delete shifts run in one
+  `SaveChangesAsync` (EF Core orders the updates so no transient duplicate
+  `Order` exists), while a move runs as two saves inside one
+  `IUnitOfWork.ExecuteInTransactionAsync` transaction — a single save cannot
+  work because the mover and the intermediate range form a dependency cycle
+  that EF Core refuses with a circular-dependency error. Callers load the
+  siblings tracked via `IModuleRepository.GetByTrackIdForUpdateAsync` /
+  `ILessonRepository.GetByModuleIdForUpdateAsync`; the read
+  `GetByTrackIdAsync` / `GetByModuleIdAsync` return detached copies whose
+  mutations would never be saved.
 
 ### Validators
 
@@ -175,13 +185,11 @@ change a Track's status; no request body carries a status value.
 | `GET` | `/api/tracks/{id}/modules` | — | `ModuleResponse[]` (planned) | Planned: `200`, `404` |
 | `POST` | `/api/modules` | (planned) | (planned) | Planned: `201`, `400` |
 | `GET` | `/api/modules/{id}` | — | (planned) | Planned: `200`, `404` |
-| `GET` | `/api/modules` | — | — | Service exists; controller is a parameterless placeholder |
 | `PUT` | `/api/modules/{id}` | `UpdateModuleRequest` (planned) | `ModuleResponse` (planned) | Planned: `200`, `400`, `404`, `409` |
 | `DELETE` | `/api/modules/{id}` | — | — | Planned: `204`, `404`, `409` |
-| `GET` | `/api/modules/{id}/lessons` | — | `LessonResponse[]` (planned) | Planned: `200`, `404` |
+| `GET` | `/api/modules/{id}/lessons` | — | `LessonResponse[]` ordered | Live: `200`, `401`, `403`, `404` |
 | `POST` | `/api/lessons` | (planned) | (planned) | Planned: `201`, `400` |
-| `GET` | `/api/lessons` | — | — | Service exists; controller is a parameterless placeholder |
-| `GET` | `/api/lessons/{id}` | — | `LessonResponse` (planned) | Planned: `200`, `404` |
+| `GET` | `/api/lessons/{id}` | — | `LessonDetailResponse` with ordered resources | Live: `200`, `401`, `403`, `404` |
 | `PUT` | `/api/lessons/{id}` | `UpdateLessonRequest` (planned) | `LessonResponse` (planned) | Planned: `200`, `400`, `404`, `409` |
 | `DELETE` | `/api/lessons/{id}` | — | — | Planned: `204`, `404`, `409` |
 
@@ -197,13 +205,15 @@ change a Track's status; no request body carries a status value.
 
 - TrackService validates `CreateTrackRequest` with FluentValidation; Name and Description must not be empty.
 - Module and Lesson create/update validators exist and are registered, but no controller invokes them yet.
-- The learner-facing Track browse/detail and nested Module/Lesson routes in the table are planned; current controller actions are parameterless placeholders.
+- The learner-facing Track browse/detail and nested Module/Lesson read routes are live; the Module and Lesson write routes in the table remain planned.
 
 ## 5. Domain Exceptions
 
 | Exception | When Thrown |
 |---|---|
-| `NotFoundException` | Track / Module / Lesson lookup by ID returns `null` |
+| `NotFoundException` | Track / Module / Lesson lookup by ID returns `null`, or the Track is not published |
+| `UnauthorizedException` | The request carries no authenticated user id |
+| `ForbiddenException` | The student is not enrolled in the Track or the Module is not unlocked |
 | `ValidationException` | Missing required fields, duplicate `Order` values (planned), or a Track lifecycle transition that the rules above do not allow |
 | `NotImplementedException` | Remaining placeholder controller actions and unimplemented use cases |
 

@@ -1,6 +1,6 @@
 # Feature Specification: Module Practice Problems & External Verification
 
-> **Status discipline:** The `ModuleProblem`, `UserExternalAccount`, and `UserProblemCompletion` entities, their EF Core configurations/migrations, `IUserExternalAccountRepository`, `ICodeforcesChallengeService` (challenge generation only), and `ExternalAccountResponse` are **Implemented**; the `ICodeforcesClient` contract exists without an implementation. Handle verification, solve verification, `UserProblemCompletion` writes, and endpoints remain **Target** (Phase 3).
+> **Status discipline:** The `ModuleProblem`, `UserExternalAccount`, and `UserProblemCompletion` entities, their EF Core configurations/migrations, `IUserExternalAccountRepository`, `ICodeforcesChallengeService` (challenge generation only), `ExternalAccountResponse`, and the `ICodeforcesClient` contract with its Infrastructure HTTP implementation are **Implemented**. Handle verification, solve verification, `UserProblemCompletion` writes, and endpoints remain **Target** (Phase 3).
 > Adheres strictly to the **Zero Manual Gating** principle: all verification is executed automatically by the server.
 > External API rules are marked **"Verify against official docs (codeforces.com/apiHelp)"**.
 
@@ -61,7 +61,9 @@ Defines an assigned practice problem associated with a Module.
 | `IsRequired` | `bool` | No | If `true`, must be completed to unlock the next module. If `false`, optional bonus. Default `true`. | Target |
 | `DifficultyRating` | `int?` | Yes | Cached Codeforces rating (e.g., 800, 1000). Soft validation warning if Module 1 problem has rating > 800. | Target |
 
-### 2.3 Entity: UserProblemCompletion (Unified Model) (Target)
+### 2.3 Entity: UserProblemCompletion (Unified Model)
+
+The database requires matching `UserProgress(UserId, ModuleId)`. `ModuleId` is derived from the assigned `ModuleProblem`. Previously accepted Codeforces submissions remain eligible when verification records a completion after Module progress exists.
 
 Records that a learner has verified completion of a specific `ModuleProblem`.
 
