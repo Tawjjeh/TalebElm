@@ -323,6 +323,7 @@ namespace TalebElm.Infrastructure.Migrations
 
                     b.Property<string>("ExternalIdentifier")
                         .IsRequired()
+                        .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
                     b.Property<Guid?>("GitHubTaskId")
@@ -345,6 +346,7 @@ namespace TalebElm.Infrastructure.Migrations
 
                     b.Property<string>("Title")
                         .IsRequired()
+                        .HasMaxLength(150)
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
@@ -354,7 +356,7 @@ namespace TalebElm.Infrastructure.Migrations
                     b.HasIndex("ModuleId", "Order")
                         .IsUnique();
 
-                    b.ToTable("ModuleProblem", t =>
+                    b.ToTable("ModuleProblem", null, t =>
                         {
                             t.HasCheckConstraint("CK_ModuleProblems_GitHubTaskId_Value", "(Kind = 1 AND GitHubTaskId IS NULL) OR (Kind = 2 AND GitHubTaskId IS NOT NULL)");
                         });
@@ -964,7 +966,7 @@ namespace TalebElm.Infrastructure.Migrations
                     b.HasOne("TalebElm.Domain.Entities.Module", "Module")
                         .WithMany()
                         .HasForeignKey("ModuleId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("GitHubTask");

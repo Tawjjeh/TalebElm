@@ -43,4 +43,5 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<UserProblemCompletion> UserProblemCompletions => Set<UserProblemCompletion>();
     public DbSet<GitHubTask> GitHubTasks => Set<GitHubTask>();
     public DbSet<TaskVersion> TaskVersions => Set<TaskVersion>();
+    public DbSet<ModuleProblem> ModuleProblems => Set<ModuleProblem>();
 }
