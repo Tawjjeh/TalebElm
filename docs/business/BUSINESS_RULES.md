@@ -61,7 +61,7 @@ Boundary notes: empty string passes `NOT NULL` in SQLite — hence the `CK_Users
 | C-3 | Lengths: `Track.Name` ≤ 150, `Track.Description` ≤ 1000, `Module.Title` ≤ 150, `Module.Summary` ≤ 500, `Lesson.Title` ≤ 150. Oversize input is rejected at both the validator (`400`) and the database boundary. | Implemented (DB); validator coverage/wiring target |
 | C-4 | Ordering is strict and contiguous: `UNIQUE(TrackId, Order)` for Modules, `UNIQUE(ModuleId, Order)` for Lessons; `Order ≥ 1`; surviving siblings are re-sequenced to `1, 2, 3, …` in the same `UnitOfWork` transaction on insert/move/delete. | Unique indexes implemented; re-sequencing target (Decision 12) |
 | C-5 | Reordering a `Published` Track after learners started requires product approval. Progress rows are keyed by `ModuleId`, never by `Order`, so renames of positions never orphan history. | Target |
-| C-6 | Deletes never cascade learner data: `Track` with Modules/enrollments/progress, `Module` with Lessons/Exam/progress, `Lesson` with resources are blocked with `409 Conflict`. FKs use `DeleteBehavior.Restrict` (configured for Module→Track, Lesson→Module, Exam→Module, UserProgress→User/Module, TrackEnrollment→User/Track, LessonResource→Lesson). | Implemented (Restrict FKs, 409 via `UnitOfWork`) |
+| C-6 | Deletes never cascade learner data: `Track` with Modules/enrollments/progress, `Module` with Lessons/Exam/progress, `Lesson` with resources are blocked with `409 Conflict`. FKs use `DeleteBehavior.Restrict` (configured for Module→Track, Lesson→Module, Exam→Module, UserProgress→User/Module, TrackEnrollment→User/Track, LessonResource→Lesson/Resource). | Implemented (Restrict FKs, 409 via `UnitOfWork`) |
 | C-7 | Each `Lesson` has a `LessonType` (`Text`, `Video`, `Exercise`) stored as a column on `Lesson`, defaulting to `Text`. Values are 1-based: `Text = 1`, `Video = 2`, `Exercise = 3`. Content kind is read from this column, not inferred from `LessonResource` attachments. | Implemented (Decision 13) |
 
 ## 4. Enrollment
@@ -102,7 +102,7 @@ Boundary notes: empty string passes `NOT NULL` in SQLite — hence the `CK_Users
 | R-2 | The taxonomy follows a strict 3-click maximum hierarchy: Language → Framework/Technology → Topic → Resources. Nodes are modeled as self-referencing `Technology` trees. | Target |
 | R-3 | Resources must have a non-blank `Title` (max 200), ISO language code, difficulty `Level`, `Kind`, and cost flag (`IsPaid`). At least one of `Url` (absolute `http`/`https`) or `Citation` (max 500) must be present. | Target |
 | R-4 | Public anonymous queries only return resources with `Status = Approved`. Resources created by admin default to `Approved`; future community submissions start `PendingApproval`. | Target |
-| R-5 | Lesson resources and Hub resources share one underlying `Resource` entity. `LessonResource` is a join entity (`LessonId`, `ResourceId`, `Order`, `Note`), migrated in a two-step non-destructive sequence. | Target (Decision 25/26) |
+| R-5 | Lesson resources and Hub resources share one underlying `Resource` entity. `LessonResource` is a join entity (`LessonId`, `ResourceId`, `Order`, `Note`), migrated in a two-step non-destructive sequence. | Implemented (Decision 25/26) |
 | R-6 | Scheduled background link checker probes URLs periodically; marks `Status = ResourceStatus.Broken` after 3 consecutive failures, hiding from public lists until repaired. | Target (Decision 25/26) |
 
 ## 8. External practice problems & automated verification

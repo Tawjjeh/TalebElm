@@ -51,7 +51,7 @@ When the API runs with `ASPNETCORE_ENVIRONMENT=Development`, Swagger UI is serve
 
 Both lesson read routes are live and documented in section 1: `GET /api/modules/{moduleId}/lessons` and `GET /api/lessons/{lessonId}`.
 
-`Lesson` stores `Content`, `Order`, and `ModuleId`. `LessonResource` (title, kind, URL/citation, order) now exists in Domain/Infrastructure with a repository and migration; the lesson detail route loads them ordered.
+`Lesson` stores `Content`, `Order`, and `ModuleId`. `LessonResource` is now a join row (`LessonId`, `ResourceId`, `Order`, `Note`) to the shared `Resource`, which holds title, kind, URL, and citation. The lesson detail route loads the joined resources ordered and maps `ResourceKind` back to the existing `LessonResourceKind` response contract.
 
 ### Exams and progression
 

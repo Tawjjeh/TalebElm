@@ -51,10 +51,10 @@ public class LessonService(IUnitOfWork unitOfWork, ICurrentUserService userServi
             .OrderBy(resource => resource.Order)
             .Select(resource => new LessonResourceResponse(
                 resource.Id,
-                resource.Title,
-                resource.Kind,
-                resource.Url,
-                resource.Citation,
+                resource.Resource.Title,
+                ToLessonResourceKind(resource.Resource.Kind),
+                resource.Resource.Url,
+                resource.Resource.Citation,
                 resource.Order))
             .ToList();
 
@@ -73,6 +73,16 @@ public class LessonService(IUnitOfWork unitOfWork, ICurrentUserService userServi
 
         return track is { Status: TrackStatus.Published };
     }
+
+    private static LessonResourceKind ToLessonResourceKind(ResourceKind kind) => kind switch
+    {
+        ResourceKind.Book => LessonResourceKind.Book,
+        ResourceKind.Documentation => LessonResourceKind.Documentation,
+        ResourceKind.Video => LessonResourceKind.Video,
+        ResourceKind.Article => LessonResourceKind.Article,
+        ResourceKind.Repository => LessonResourceKind.Repository,
+        _ => LessonResourceKind.Other
+    };
 
     private async Task EnsureUnlockedAsync(Guid moduleId, CancellationToken ct)
     {
