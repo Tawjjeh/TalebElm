@@ -11,11 +11,15 @@ This page separates routes currently declared in `TalebElm.Api` from the routes 
 | GET | `/api/users` | Declared, action has no parameters and throws domain `NotImplementedException`. |
 | POST | `/api/users` | Declared, action has no request parameter and throws domain `NotImplementedException`. |
 | GET | `/api/tracks` | Returns paged published tracks (`PagedTracksResponse`) with `page` and `pageSize` query params; validates pagination rules. |
+| GET | `/api/hub/technologies` | Public, anonymous; returns top-level categories. |
+| GET | `/api/hub/technologies/{**slugPath}` | Public, anonymous; resolves nested technology paths and returns children plus approved resources. |
+| GET | `/api/hub/topics/{id}/resources` | Public, anonymous; returns approved resources for a technology/topic, with paging and filters. |
+| GET | `/api/hub/resources` | Public, anonymous; returns paged, filtered, approved resources. |
 | GET | `/api/tracks/{trackId}` | Returns a published track with ordered modules (`TrackDetailResponse`); missing or unpublished tracks return `404`. Requires the `StudentOnly` policy. |
 | POST | `/api/tracks/{trackId}/enrollment` | Enrolls the authenticated student (`StudentOnly` policy); returns `201` with `EnrollmentResponse` (`404` for a missing track, `409` for a duplicate enrollment). |
 | POST | `/api/tracks` | `TrackService` create exists, but the action binds `CreateTrackRequest` and still throws domain `NotImplementedException`; it is not wired. |
-| GET | `/api/modules` | `ModuleService` read exists; controller is still a parameterless placeholder. |
-| GET | `/api/lessons` | `LessonService` reads exist; controller is still a parameterless placeholder. |
+| GET | `/api/modules/{moduleId}/lessons` | Returns the ordered lesson summaries of a Module in a published Track that the student has unlocked (`LessonResponse`); `404` for a missing Module or an unpublished Track, `403` when the Module is not unlocked. Requires the `StudentOnly` policy. |
+| GET | `/api/lessons/{lessonId}` | Returns a lesson with its ordered resources (`LessonDetailResponse`); `404` for a missing lesson or one in an unpublished Track, `403` when the Module is not unlocked. Requires the `StudentOnly` policy. |
 | GET | `/api/exams/{id}` | Declared as a placeholder; throws domain `NotImplementedException`. |
 | POST | `/api/exams` | Declared as a placeholder; throws domain `NotImplementedException`. (`ExamService.CreateAsync` is implemented with nested questions, validation, and 404/409 checks; controller wiring is a separate issue.) |
 | POST | `/api/exams/{id}/submit` | Binds `SubmitExamAnswersRequest`, throws domain `NotImplementedException` (`ExamService.SubmitAsync` is implemented; controller wiring tracked in #255). |
@@ -23,7 +27,7 @@ This page separates routes currently declared in `TalebElm.Api` from the routes 
 | GET | `/api/progress/me/tracks/{trackId}` | Returns `501 Not Implemented`. |
 | POST | `/api/progress/unlock` | Admin-only manual module unlock (`AdminUnlockModuleRequest`); creates the progress row unlocked if missing, unlocks it in place if locked, no-op if already unlocked. Logs the audit event (admin, learner, module ids only). Returns `200` with `ProgressResponse`, `404` when the learner (as a Student) or module is not found. |
 
-There is no registration endpoint, nested lesson route, or student-facing exam grading in the current API project. Authentication is not configured in `Program.cs`; only the `StudentOnly` authorization policy is registered, and controllers read the student id from the authenticated claims.
+There is no registration endpoint or student-facing exam grading in the current API project. Authentication is configured in `Program.cs`; the `StudentOnly` and `AdminOnly` policies are registered, and controllers read the student id from the authenticated claims.
 
 ### OpenAPI in development
 
@@ -45,12 +49,9 @@ When the API runs with `ASPNETCORE_ENVIRONMENT=Development`, Swagger UI is serve
 
 ### Lessons and learning sources
 
-| HTTP | Route | Request | Response | Target status |
-|---|---|---|---|---|
-| GET | `/api/modules/{moduleId}/lessons` | None | Ordered Lesson summaries | 200, 403, 404 |
-| GET | `/api/lessons/{lessonId}` | None | Lesson detail and ordered source links | 200, 403, 404 |
+Both lesson read routes are live and documented in section 1: `GET /api/modules/{moduleId}/lessons` and `GET /api/lessons/{lessonId}`.
 
-`Lesson` stores `Content`, `Order`, and `ModuleId`. `LessonResource` (title, kind, URL/citation, order) now exists in Domain/Infrastructure with a repository and migration; the lesson detail service loads them. Lesson HTTP endpoints remain placeholders.
+`Lesson` stores `Content`, `Order`, and `ModuleId`. `LessonResource` (title, kind, URL/citation, order) now exists in Domain/Infrastructure with a repository and migration; the lesson detail route loads them ordered.
 
 ### Exams and progression
 
@@ -82,12 +83,14 @@ When the API runs with `ASPNETCORE_ENVIRONMENT=Development`, Swagger UI is serve
 | HTTP | Route | Request | Response | Target status |
 |---|---|---|---|---|
 | GET | `/api/hub/technologies` | None | Top-level languages & categories | 200 |
-| GET | `/api/hub/technologies/{slug}` | Query filters (language, level, cost) | Technology detail with children & resources | 200, 404 |
-| GET | `/api/hub/topics/{id}/resources` | Query filters (language, level, cost) | Topic detail with paginated resources | 200, 404 |
-| GET | `/api/hub/resources` | Query filters (search, language, level, cost, kind, page, size) | Paginated curated resources | 200 |
+| GET | `/api/hub/technologies/{**slugPath}` | `search`, `language`, `level`, `isPaid`, `kind`, `page`, `size` | Technology detail with children and approved resources | 200, 400, 404 |
+| GET | `/api/hub/topics/{id}/resources` | Same filters; `id` is a technology/topic GUID | Paged approved resources; `404` for an unknown topic | 200, 400, 404 |
+| GET | `/api/hub/resources` | Same filters (all optional) | Paged approved resources; empty matches return `200` with an empty `Items` list | 200, 400 |
 | POST | `/api/admin/hub/resources` | Resource creation DTO | Created resource DTO | 201, 400, 401, 403 |
 | PUT | `/api/admin/hub/resources/{id}` | Resource update DTO | Updated resource DTO | 200, 400, 401, 403, 404 |
 | DELETE | `/api/admin/hub/resources/{id}` | None | None | 204, 401, 403, 404, 409 |
+
+The four public Resource Hub GET routes are implemented and anonymous. `page` defaults to 1; `size` defaults to 20 (maximum 100). `page < 1` and `size` outside 1–100 return `400`. Only `Approved` resources are returned. The Admin Hub routes remain targets.
 
 ### Capstone projects
 
@@ -97,7 +100,7 @@ When the API runs with `ASPNETCORE_ENVIRONMENT=Development`, Swagger UI is serve
 | GET | `/api/tracks/{trackId}/project/milestones` | None | Ordered milestones with completion status | 200, 401, 403, 404 |
 | POST | `/api/tracks/{trackId}/project/milestones/{id}/verify` | Verify milestone request (repoName) | Milestone completion & track unlock state | 200, 400, 401, 403, 429, 503 |
 | POST | `/api/admin/tracks/{trackId}/project` | Project creation DTO | Created capstone project DTO | 201, 400, 401, 403 |
-| POST | `/api/admin/projects/{id}/milestones` | Milestone creation DTO | Created milestone DTO | 201, 400, 401, 403 |
+| POST | `/api/admin/projects/{id}/milestones` | Project milestone creation DTO | Created milestone DTO | 201, 400, 401, 403 |
 
 ### Who may call (proposed)
 

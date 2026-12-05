@@ -1,10 +1,13 @@
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
+using TalebElm.Api.BackgroundServices;
 using TalebElm.Api.Authentication;
 using TalebElm.Api.Middlewares;
+using TalebElm.Api.Services;
 using TalebElm.Application;
 using TalebElm.Application.DTOs;
+using TalebElm.Application.Services.Abstraction;
 using TalebElm.Domain.Enums;
 using TalebElm.Infrastructure;
 using TalebElm.Infrastructure.Authentication;
@@ -73,6 +76,9 @@ builder.Services
 
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApplication();
+builder.Services.Configure<LinkHealthCheckOptions>(
+    builder.Configuration.GetSection(LinkHealthCheckOptions.SectionName));
+builder.Services.AddHostedService<LinkHealthCheckHostedService>();
 builder.Services.AddJwtBearerAuthentication();
 
 builder.Services.AddAuthorization(options =>
@@ -83,6 +89,10 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("AdminOnly", policy =>
         policy.RequireRole(UserRole.Admin.ToString()));
 });
+
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+
 var app = builder.Build();
 
 // Enable Swagger only in the Development environment.

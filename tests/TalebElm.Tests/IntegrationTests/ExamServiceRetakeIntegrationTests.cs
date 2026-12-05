@@ -93,6 +93,7 @@ public sealed class ExamServiceRetakeIntegrationTests : IAsyncLifetime
             {
                 UserId = _userId,
                 ModuleId = _module2Id,
+                TrackId = _trackId,
                 IsUnlocked = true,
                 CompletedRequiredProblems = true
             });
@@ -152,6 +153,13 @@ public sealed class ExamServiceRetakeIntegrationTests : IAsyncLifetime
             Description = "Integration test track"
         });
 
+        ctx.TrackEnrollments.Add(new TrackEnrollment
+        {
+            UserId = _userId,
+            TrackId = _trackId,
+            EnrolledAt = DateTimeOffset.UtcNow
+        });
+
         ctx.Modules.AddRange(
             new Module { Id = _module1Id, TrackId = _trackId, Order = 1, Title = "Module 1" },
             new Module { Id = _module2Id, TrackId = _trackId, Order = 2, Title = "Module 2" });
@@ -164,6 +172,7 @@ public sealed class ExamServiceRetakeIntegrationTests : IAsyncLifetime
         {
             UserId = _userId,
             ModuleId = _module1Id,
+            TrackId = _trackId,
             IsUnlocked = true,
             CompletedRequiredProblems = true
         });

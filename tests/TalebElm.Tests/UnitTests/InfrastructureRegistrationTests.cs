@@ -98,4 +98,23 @@ public class InfrastructureRegistrationTests
         Assert.NotNull(scope.ServiceProvider.GetService<TalebElm.Domain.Interfaces.IUserProgressRepository>());
         Assert.NotNull(scope.ServiceProvider.GetService<TalebElm.Domain.Interfaces.ITrackEnrollmentRepository>());
     }
+
+    [Fact]
+    public void AddInfrastructure_RegistersCodeforcesClient()
+    {
+        // Arrange
+        var configuration = BuildConfiguration(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:TalebElm"] = "Data Source=:memory:"
+        });
+        var services = new ServiceCollection();
+
+        // Act
+        services.AddInfrastructure(configuration);
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+
+        // Assert
+        Assert.NotNull(scope.ServiceProvider.GetService<TalebElm.Application.Services.Abstraction.ICodeforcesClient>());
+    }
 }
