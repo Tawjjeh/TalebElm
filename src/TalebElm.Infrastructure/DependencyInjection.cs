@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http.Resilience;
+using Microsoft.Extensions.Options;
 using TalebElm.Application.Services.Abstraction;
 using TalebElm.Domain.Interfaces;
 using TalebElm.Infrastructure.Persistence;
@@ -35,6 +37,18 @@ public static class DependencyInjection
         services.AddScoped<IUserExternalAccountRepository, UserExternalAccountRepository>();
         services.AddScoped<IModuleProblemRepository, ModuleProblemRepository>();
         services.AddScoped<IUserProblemCompletionRepository, UserProblemCompletionRepository>();
+
+        services.Configure<CodeforcesOptions>(configuration.GetSection(CodeforcesOptions.SectionName));
+
+        services.AddHttpClient<ICodeforcesClient, CodeforcesClient>()
+            .ConfigureHttpClient((sp, client) =>
+            {
+                var options = sp.GetRequiredService<IOptions<CodeforcesOptions>>().Value;
+                client.BaseAddress = new Uri(options.BaseUrl);
+                client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("TalebElm/1.0");
+            })
+            .AddStandardResilienceHandler();
 
         services.AddHttpClient<IGitHubClient, GitHubClient>();
         services.AddSingleton<IDnsResolver, SystemDnsResolver>();

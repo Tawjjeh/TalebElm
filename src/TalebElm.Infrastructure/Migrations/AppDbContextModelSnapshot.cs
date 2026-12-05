@@ -400,6 +400,9 @@ namespace TalebElm.Infrastructure.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid>("TrackId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("WorkflowJobName")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -407,10 +410,12 @@ namespace TalebElm.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ModuleId");
+                    b.HasIndex("ModuleId", "TrackId");
 
                     b.HasIndex("ProjectId", "Order")
                         .IsUnique();
+
+                    b.HasIndex("ProjectId", "TrackId");
 
                     b.HasIndex("ProjectId", "WorkflowJobName")
                         .IsUnique();
@@ -788,6 +793,9 @@ namespace TalebElm.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid>("ModuleId")
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid>("ModuleProblemId")
                         .HasColumnType("TEXT");
 
@@ -806,7 +814,9 @@ namespace TalebElm.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ModuleProblemId");
+                    b.HasIndex("ModuleProblemId", "ModuleId");
+
+                    b.HasIndex("UserId", "ModuleId");
 
                     b.HasIndex("UserId", "ModuleProblemId")
                         .IsUnique();
@@ -841,15 +851,20 @@ namespace TalebElm.Infrastructure.Migrations
                     b.Property<int>("Score")
                         .HasColumnType("INTEGER");
 
+                    b.Property<Guid>("TrackId")
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ModuleId");
+                    b.HasIndex("ModuleId", "TrackId");
 
                     b.HasIndex("UserId", "ModuleId")
                         .IsUnique();
+
+                    b.HasIndex("UserId", "TrackId");
 
                     b.ToTable("UserProgresses", t =>
                         {
@@ -971,12 +986,14 @@ namespace TalebElm.Infrastructure.Migrations
                 {
                     b.HasOne("TalebElm.Domain.Entities.Module", "Module")
                         .WithMany()
-                        .HasForeignKey("ModuleId")
+                        .HasForeignKey("ModuleId", "TrackId")
+                        .HasPrincipalKey("Id", "TrackId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("TalebElm.Domain.Entities.CapstoneProject", "Project")
                         .WithMany("Milestones")
-                        .HasForeignKey("ProjectId")
+                        .HasForeignKey("ProjectId", "TrackId")
+                        .HasPrincipalKey("Id", "TrackId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -1053,15 +1070,23 @@ namespace TalebElm.Infrastructure.Migrations
 
             modelBuilder.Entity("TalebElm.Domain.Entities.UserProblemCompletion", b =>
                 {
-                    b.HasOne("TalebElm.Domain.Entities.ModuleProblem", "ModuleProblem")
-                        .WithMany()
-                        .HasForeignKey("ModuleProblemId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("TalebElm.Domain.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TalebElm.Domain.Entities.ModuleProblem", "ModuleProblem")
+                        .WithMany()
+                        .HasForeignKey("ModuleProblemId", "ModuleId")
+                        .HasPrincipalKey("Id", "ModuleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TalebElm.Domain.Entities.UserProgress", null)
+                        .WithMany()
+                        .HasForeignKey("UserId", "ModuleId")
+                        .HasPrincipalKey("UserId", "ModuleId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -1070,15 +1095,23 @@ namespace TalebElm.Infrastructure.Migrations
 
             modelBuilder.Entity("TalebElm.Domain.Entities.UserProgress", b =>
                 {
-                    b.HasOne("TalebElm.Domain.Entities.Module", "Module")
-                        .WithMany()
-                        .HasForeignKey("ModuleId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("TalebElm.Domain.Entities.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TalebElm.Domain.Entities.Module", "Module")
+                        .WithMany()
+                        .HasForeignKey("ModuleId", "TrackId")
+                        .HasPrincipalKey("Id", "TrackId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TalebElm.Domain.Entities.TrackEnrollment", null)
+                        .WithMany()
+                        .HasForeignKey("UserId", "TrackId")
+                        .HasPrincipalKey("UserId", "TrackId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 

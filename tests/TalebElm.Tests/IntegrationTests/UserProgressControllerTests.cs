@@ -39,12 +39,16 @@ public class UserProgressControllerTests : SqliteTestBase
         DbContext.Tracks.Add(_track);
         DbContext.Modules.AddRange(_firstModule, _secondModule);
         DbContext.Users.AddRange(_learner, _otherLearner, _learnerWithoutProgress);
+        DbContext.TrackEnrollments.AddRange(
+            new TrackEnrollment { UserId = _learner.Id, TrackId = _track.Id, EnrolledAt = DateTimeOffset.UtcNow },
+            new TrackEnrollment { UserId = _otherLearner.Id, TrackId = _track.Id, EnrolledAt = DateTimeOffset.UtcNow });
 
         DbContext.UserProgresses.AddRange(
             new UserProgress
             {
                 UserId = _learner.Id,
                 ModuleId = _firstModule.Id,
+                TrackId = _track.Id,
                 IsUnlocked = true,
                 PassedExam = true,
                 Score = 80
@@ -53,12 +57,14 @@ public class UserProgressControllerTests : SqliteTestBase
             {
                 UserId = _learner.Id,
                 ModuleId = _secondModule.Id,
+                TrackId = _track.Id,
                 IsUnlocked = false
             },
             new UserProgress
             {
                 UserId = _otherLearner.Id,
                 ModuleId = _firstModule.Id,
+                TrackId = _track.Id,
                 IsUnlocked = true,
                 PassedExam = true,
                 Score = 100

@@ -21,12 +21,10 @@ public class UserProgressService : IUserProgressService
 
     public async Task<IReadOnlyList<ProgressResponse>> GetMyProgressAsync(Guid userId, CancellationToken ct = default)
     {
-        var progress = await _unitOfWork.UserProgresses.GetAllAsync(ct);
+        var progress = await _unitOfWork.UserProgresses.GetByUserAsync(userId, ct);
         var counts = await GetRequiredProblemCountsAsync(userId, ct);
 
         return progress
-            .Where(p => p.UserId == userId)
-            .OrderBy(p => p.Module?.Order ?? int.MaxValue)
             .Select(p => ToResponse(p, counts))
             .ToList();
     }
@@ -87,10 +85,24 @@ public class UserProgressService : IUserProgressService
         string outcome;
         if (progress is null)
         {
+            if (!await _unitOfWork.TrackEnrollments.ExistsAsync(request.LearnerId, module.TrackId, ct))
+            {
+                await _unitOfWork.TrackEnrollments.AddAsync(
+                    new TrackEnrollment
+                    {
+                        Id = Guid.NewGuid(),
+                        UserId = request.LearnerId,
+                        TrackId = module.TrackId,
+                        EnrolledAt = DateTimeOffset.UtcNow
+                    },
+                    ct);
+            }
+
             progress = new UserProgress
             {
                 UserId = request.LearnerId,
                 ModuleId = request.ModuleId,
+                TrackId = module.TrackId,
                 IsUnlocked = true,
                 PassedExam = false,
                 Score = 0
