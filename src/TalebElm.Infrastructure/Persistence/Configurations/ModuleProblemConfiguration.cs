@@ -28,7 +28,7 @@ public class ModuleProblemConfiguration : IEntityTypeConfiguration<ModuleProblem
             .HasForeignKey(mp => mp.ModuleId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.ToTable(t =>
+        builder.ToTable("ModuleProblem", t =>
         {
             t.HasCheckConstraint("CK_ModuleProblems_GitHubTaskId_Value", "(Kind = 1 AND GitHubTaskId IS NULL) OR (Kind = 2 AND GitHubTaskId IS NOT NULL)");
         });

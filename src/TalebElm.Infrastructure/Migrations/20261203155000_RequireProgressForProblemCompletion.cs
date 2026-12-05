@@ -88,7 +88,7 @@ public partial class RequireProgressForProblemCompletion : Migration
             ALTER TABLE "__UserProblemCompletions" RENAME TO "UserProblemCompletions";
             CREATE UNIQUE INDEX "IX_UserProblemCompletions_UserId_ModuleProblemId" ON "UserProblemCompletions" ("UserId", "ModuleProblemId");
             CREATE INDEX "IX_UserProblemCompletions_ModuleProblemId" ON "UserProblemCompletions" ("ModuleProblemId");
-            DROP INDEX "AK_ModuleProblem_Id_ModuleId";
+            DROP INDEX IF EXISTS "AK_ModuleProblem_Id_ModuleId";
             """);
     }
 }

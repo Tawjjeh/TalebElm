@@ -356,7 +356,7 @@ namespace TalebElm.Infrastructure.Migrations
                     b.HasIndex("ModuleId", "Order")
                         .IsUnique();
 
-                    b.ToTable("ModuleProblems", t =>
+                    b.ToTable("ModuleProblem", null, t =>
                         {
                             t.HasCheckConstraint("CK_ModuleProblems_GitHubTaskId_Value", "(Kind = 1 AND GitHubTaskId IS NULL) OR (Kind = 2 AND GitHubTaskId IS NOT NULL)");
                         });

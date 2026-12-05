@@ -44,22 +44,22 @@ Stores a learner's linked profile on an external platform and tracks its ownersh
 | `TokenExpiresAtUtc` | `DateTime?` | Yes | 15 minutes from generation. | Implemented |
 | `VerifiedAtUtc` | `DateTime?` | Yes | Timestamp when ownership was successfully verified. | Implemented |
 
-### 2.2 Entity: ModuleProblem (Target)
+### 2.2 Entity: ModuleProblem (Implemented)
 
 Defines an assigned practice problem associated with a Module.
 
 | Field | Type | Nullable | Constraints / Notes | Status |
 |---|---|---|---|---|
-| `Id` | `Guid` | No | PK, inherited from `BaseEntity` | Target |
-| `CreatedAt` | `DateTimeOffset` | No | Inherited from `BaseEntity`, UTC | Target |
-| `ModuleId` | `Guid` | No | Required FK to `Module.Id`. Delete behavior: `Restrict`. | Target |
-| `Kind` | `ProblemKind` | No | Enum: `CodeforcesProblem = 1`, `GitHubTask = 2`. | Target |
-| `ExternalId` | `string` | No | Problem identifier (e.g., `4A`, `158B` on Codeforces; task slug for GitHub). Max length **100**. | Target |
-| `Title` | `string` | No | Display title (e.g., "Watermelon - Basic Conditionals"). Max length **200**. | Target |
-| `Url` | `string` | No | Direct absolute URL to the problem or task. Max length **500**. | Target |
-| `Order` | `int` | No | Display order within Module (1, 2, 3...). `UNIQUE(ModuleId, Order)`. | Target |
-| `IsRequired` | `bool` | No | If `true`, must be completed to unlock the next module. If `false`, optional bonus. Default `true`. | Target |
-| `DifficultyRating` | `int?` | Yes | Cached Codeforces rating (e.g., 800, 1000). Soft validation warning if Module 1 problem has rating > 800. | Target |
+| `Id` | `Guid` | No | PK, inherited from `BaseEntity` | Implemented |
+| `CreatedAt` | `DateTimeOffset` | No | Inherited from `BaseEntity`, UTC | Implemented |
+| `ModuleId` | `Guid` | No | Required FK to `Module.Id`. Delete behavior: `Restrict`. | Implemented |
+| `Kind` | `ProblemKind` | No | Enum: `CodeforcesProblem = 1`, `GitHubTask = 2`. | Implemented |
+| `ExternalIdentifier` | `string` | No | Problem identifier (e.g., `4A`, `158B` on Codeforces; task slug for GitHub). Max length **100**. | Implemented |
+| `Title` | `string` | No | Display title (e.g., "Watermelon - Basic Conditionals"). Max length **150**. | Implemented |
+| `GitHubTaskId` | `Guid?` | Yes | Required for `GitHubTask` problems and forbidden for `CodeforcesProblem`; `Restrict` FK. | Implemented |
+| `Order` | `int` | No | Display order within Module (1, 2, 3...). `UNIQUE(ModuleId, Order)`. | Implemented |
+| `IsRequired` | `bool` | No | If `true`, must be completed to unlock the next module. If `false`, optional bonus. Default `true`. | Implemented |
+| `Rating` | `int?` | Yes | Cached Codeforces rating (e.g., 800, 1000). Soft validation warning if Module 1 problem has rating > 800. | Implemented |
 
 ### 2.3 Entity: UserProblemCompletion (Unified Model)
 
