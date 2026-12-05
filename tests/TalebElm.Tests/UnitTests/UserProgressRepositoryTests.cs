@@ -1,8 +1,8 @@
+using System;
 using Moq;
 using TalebElm.Application.Services.Concrete;
-using TalebElm.Domain.Interfaces;
-using System;
 using TalebElm.Domain.Entities;
+using TalebElm.Domain.Interfaces;
 using TalebElm.Infrastructure.Repositories;
 using TalebElm.Tests.Infrastructure;
 
@@ -188,6 +188,19 @@ public class UserProgressRepositoryTests : SqliteTestBase
         DbContext.Tracks.Add(track);
         DbContext.Users.AddRange(user, otherUser);
         DbContext.Modules.AddRange(m1, m2, m3);
+        DbContext.TrackEnrollments.AddRange(
+            new TrackEnrollment
+            {
+                UserId = user.Id,
+                TrackId = track.Id,
+                EnrolledAt = DateTimeOffset.UtcNow
+            },
+            new TrackEnrollment
+            {
+                UserId = otherUser.Id,
+                TrackId = track.Id,
+                EnrolledAt = DateTimeOffset.UtcNow
+            });
 
         await DbContext.SaveChangesAsync();
 
@@ -196,6 +209,7 @@ public class UserProgressRepositoryTests : SqliteTestBase
             Id = Guid.Parse("00000000-0000-0000-0000-000000000001"),
             UserId = user.Id,
             ModuleId = m3.Id,
+            TrackId = track.Id,
             Score = 30
         });
 
@@ -204,6 +218,7 @@ public class UserProgressRepositoryTests : SqliteTestBase
             Id = Guid.Parse("00000000-0000-0000-0000-000000000002"),
             UserId = user.Id,
             ModuleId = m1.Id,
+            TrackId = track.Id,
             Score = 10
         });
 
@@ -212,6 +227,7 @@ public class UserProgressRepositoryTests : SqliteTestBase
             Id = Guid.Parse("00000000-0000-0000-0000-000000000003"),
             UserId = user.Id,
             ModuleId = m2.Id,
+            TrackId = track.Id,
             Score = 20
         });
 
@@ -220,6 +236,7 @@ public class UserProgressRepositoryTests : SqliteTestBase
             Id = Guid.Parse("00000000-0000-0000-0000-000000000004"),
             UserId = otherUser.Id,
             ModuleId = m1.Id,
+            TrackId = track.Id,
             Score = 99
         });
 
