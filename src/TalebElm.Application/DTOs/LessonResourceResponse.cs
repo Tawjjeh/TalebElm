@@ -14,7 +14,7 @@ namespace TalebElm.Application.DTOs;
 public record LessonResourceResponse(
     Guid Id,
     string Title,
-    ResourceKind Kind,
+    LessonResourceKind Kind,
     string? Url,
     string? Citation,
     int Order);

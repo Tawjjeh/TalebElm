@@ -155,8 +155,8 @@ public class LessonServiceTests
         var resourceTwoId = Guid.NewGuid();
         var resources = new List<LessonResource>
         {
-            new() { Id = Guid.NewGuid(), ResourceId = resourceOneId, Order = 2, LessonId = lessonId, Resource = new Resource { Id = Guid.NewGuid(), Title = "Video", Kind = ResourceKind.Video, Url = "https://example.com/video" } },
-            new() { Id = Guid.NewGuid(), ResourceId = resourceTwoId, Order = 1, LessonId = lessonId, Resource = new Resource { Id = Guid.NewGuid(), Title = "Docs", Kind = ResourceKind.Documentation, Citation = "C# spec" } }
+            new() { Id = Guid.NewGuid(), ResourceId = resourceOneId, Order = 2, LessonId = lessonId, Resource = new Resource { Id = resourceOneId, Title = "Video", Kind = ResourceKind.Video, Url = "https://example.com/video" } },
+            new() { Id = Guid.NewGuid(), ResourceId = resourceTwoId, Order = 1, LessonId = lessonId, Resource = new Resource { Id = resourceTwoId, Title = "Docs", Kind = ResourceKind.Documentation, Citation = "C# spec" } }
         };
 
         var modules = ModulesReturning(CreateModule(moduleId));
@@ -177,10 +177,61 @@ public class LessonServiceTests
         Assert.Equal("Introduction to C#", result.Content);
         Assert.Equal(3, result.Order);
         Assert.Equal(new[] { "Docs", "Video" }, result.Resources.Select(resource => resource.Title));
-        Assert.Equal(ResourceKind.Documentation, result.Resources[0].Kind);
+        Assert.Equal(LessonResourceKind.Documentation, result.Resources[0].Kind);
         Assert.Equal("C# spec", result.Resources[0].Citation);
-        Assert.Equal(ResourceKind.Video, result.Resources[1].Kind);
+        Assert.Equal(LessonResourceKind.Video, result.Resources[1].Kind);
         Assert.Equal("https://example.com/video", result.Resources[1].Url);
+    }
+
+    [Theory]
+    [InlineData(ResourceKind.Book, LessonResourceKind.Book)]
+    [InlineData(ResourceKind.Documentation, LessonResourceKind.Documentation)]
+    [InlineData(ResourceKind.Video, LessonResourceKind.Video)]
+    [InlineData(ResourceKind.Article, LessonResourceKind.Article)]
+    [InlineData(ResourceKind.Repository, LessonResourceKind.Repository)]
+    [InlineData(ResourceKind.Course, LessonResourceKind.Other)]
+    [InlineData(ResourceKind.Other, LessonResourceKind.Other)]
+    public async Task GetByIdAsync_MapsResourceKindToTheLessonResourceKindContract(
+        ResourceKind kind, LessonResourceKind expected)
+    {
+        var moduleId = Guid.NewGuid();
+        var lessonId = Guid.NewGuid();
+        var lesson = new Lesson
+        {
+            Id = lessonId,
+            Title = "Lesson",
+            Content = "Content",
+            Order = 1,
+            ModuleId = moduleId
+        };
+        var resourceId = Guid.NewGuid();
+        var resources = new List<LessonResource>
+        {
+            new()
+            {
+                Id = Guid.NewGuid(),
+                LessonId = lessonId,
+                ResourceId = resourceId,
+                Order = 1,
+                Resource = new Resource
+                {
+                    Id = resourceId,
+                    Title = "Resource",
+                    Kind = kind,
+                    Language = "en"
+                }
+            }
+        };
+
+        var service = CreateService(
+            ModulesReturning(CreateModule(moduleId)),
+            LessonsByIdReturning(lesson),
+            UnlockedProgress(moduleId),
+            ResourcesReturning(resources));
+
+        var result = await service.GetByIdAsync(lessonId);
+
+        Assert.Equal(expected, Assert.Single(result.Resources).Kind);
     }
 
     [Fact]

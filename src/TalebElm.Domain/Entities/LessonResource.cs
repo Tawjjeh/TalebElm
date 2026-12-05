@@ -9,5 +9,5 @@ public class LessonResource : BaseEntity
     public int Order { get; set; }
     public string? Note { get; set; }
     public Lesson Lesson { get; set; } = null!;
-    public Resource? Resource { get; set; }
+    public Resource Resource { get; set; } = null!;
 }

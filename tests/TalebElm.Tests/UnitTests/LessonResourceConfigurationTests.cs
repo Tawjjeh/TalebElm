@@ -22,6 +22,21 @@ public class LessonResourceConfigurationTests : SqliteTestBase
     }
 
     [Fact]
+    public void Model_ShouldConfigureRequiredResourceRelationshipAndNoteLength()
+    {
+        var entityType = DbContext.Model.FindEntityType(typeof(LessonResource));
+        Assert.NotNull(entityType);
+
+        var foreignKey = entityType!.GetForeignKeys()
+            .Single(fk => fk.PrincipalEntityType.ClrType == typeof(Resource));
+
+        Assert.True(foreignKey.IsRequired);
+        Assert.Equal(nameof(LessonResource.ResourceId), foreignKey.Properties.Single().Name);
+        Assert.Equal(DeleteBehavior.Restrict, foreignKey.DeleteBehavior);
+        Assert.Equal(300, entityType.FindProperty(nameof(LessonResource.Note))!.GetMaxLength());
+    }
+
+    [Fact]
     public async Task DeleteLesson_WithAssociatedResources_ThrowsDbUpdateException()
     {
         var (lesson, _) = await CreateLessonWithResourceAsync();

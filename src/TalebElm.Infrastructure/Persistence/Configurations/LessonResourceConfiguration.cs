@@ -10,6 +10,7 @@ public class LessonResourceConfiguration : IEntityTypeConfiguration<LessonResour
     {
         builder.HasKey(r => r.Id);
         builder.Property(r => r.Order).IsRequired();
+        builder.Property(r => r.Note).HasMaxLength(300);
 
         builder.ToTable(t => t.HasCheckConstraint(
             "CK_LessonResources_Order_Positive",

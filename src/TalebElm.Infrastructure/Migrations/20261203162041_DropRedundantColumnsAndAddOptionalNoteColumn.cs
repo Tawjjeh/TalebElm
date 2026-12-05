@@ -23,10 +23,16 @@ namespace TalebElm.Infrastructure.Migrations
                 name: "Title",
                 table: "LessonResources");
 
-            migrationBuilder.RenameColumn(
+            migrationBuilder.DropColumn(
                 name: "Url",
+                table: "LessonResources");
+
+            migrationBuilder.AddColumn<string>(
+                name: "Note",
                 table: "LessonResources",
-                newName: "Note");
+                type: "TEXT",
+                maxLength: 300,
+                nullable: true);
 
             migrationBuilder.AlterColumn<Guid>(
                 name: "ResourceId",
@@ -42,10 +48,15 @@ namespace TalebElm.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.RenameColumn(
+            migrationBuilder.DropColumn(
                 name: "Note",
+                table: "LessonResources");
+
+            migrationBuilder.AddColumn<string>(
+                name: "Url",
                 table: "LessonResources",
-                newName: "Url");
+                type: "TEXT",
+                nullable: true);
 
             migrationBuilder.AlterColumn<Guid>(
                 name: "ResourceId",

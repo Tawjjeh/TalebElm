@@ -253,6 +253,7 @@ namespace TalebElm.Infrastructure.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Note")
+                        .HasMaxLength(300)
                         .HasColumnType("TEXT");
 
                     b.Property<int>("Order")
