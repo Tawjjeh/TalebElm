@@ -39,7 +39,7 @@ public class ProgressControllerTests
     public async Task Unlock_WithAdminClaims_ReturnsOkWithUnlockedProgress()
     {
         var request = new AdminUnlockModuleRequest(_learnerId, _moduleId);
-        var expected = new ProgressResponse(_moduleId, IsUnlocked: true, PassedExam: false, Score: 0);
+        var expected = new ProgressResponse(_moduleId, IsUnlocked: true, PassedExam: false, Score: 0, RequiredProblemsTotal: 0, RequiredProblemsCompleted: 0);
         _progressService.Setup(s => s.AdminUnlockAsync(_adminId, request, It.IsAny<CancellationToken>()))
             .ReturnsAsync(expected);
 

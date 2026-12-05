@@ -5,7 +5,7 @@ using TalebElm.Domain.Enums;
 using TalebElm.Infrastructure.Repositories;
 using TalebElm.Tests.Infrastructure;
 
-namespace TalebElm.Tests.UnitTests;
+namespace TalebElm.Tests.IntegrationTests;
 
 /// <summary>
 /// <see cref="SiblingOrdering"/> against real SQLite: the unique

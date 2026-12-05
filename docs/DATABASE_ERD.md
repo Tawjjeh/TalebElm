@@ -10,7 +10,7 @@ This document distinguishes Domain entities that exist in code from the relation
 | Track | `Id`, `CreatedAt`, `Name`, `Description`, `Status: TrackStatus` | `Name` ≤ 150, `Description` ≤ 1000, non-empty checks. `TrackStatus`: Draft=0, Published=1, Archived=2. New Tracks default to `Draft`. Navigation: `Modules`, `TrackEnrollments`. |
 | Module | `Id`, `CreatedAt`, `Title`, `Summary`, `Order: int`, `TrackId: Guid` | `Title` ≤ 150, `Summary` ≤ 500, non-empty title, `Order > 0`. `UNIQUE(TrackId, Order)` is implemented (see §5). Navigation: `Track`, `Lessons`, `Exam`. |
 | Lesson | `Id`, `CreatedAt`, `Title`, `Content`, `Order: int`, `ModuleId: Guid`, `Type: LessonType` | `Title` ≤ 150, `Content` required, `Order > 0`. `UNIQUE(ModuleId, Order)` is implemented. `Type` defaults to `Text` and `CK_Lessons_Type_Valid` accepts only `1–3`; `LessonType`: `Text = 1`, `Video = 2`, `Exercise = 3`. Navigation: `Module`; resources are queried through `LessonResource`. |
-| LessonResource | `Id`, `CreatedAt`, `LessonId: Guid`, `Title: string`, `Kind: LessonResourceKind`, `Url: string?`, `Citation: string?`, `Order: int` | `Title` ≤ 200, `Order > 0`, required `Lesson` FK with `Restrict`. URL/citation validation and unique `(LessonId, Order)` are target work (see #283). |
+| LessonResource | `Id`, `CreatedAt`, `LessonId: Guid`, `ResourceId: Guid`, `Order: int`, `Note: string?` | `Note` ≤ 300, `Order > 0`, required `Lesson` and `Resource` FKs with `Restrict`, `UNIQUE(LessonId, Order)` implemented. A join row: the shared `Resource` owns title, kind, URL, and citation. |
 | ModuleProblem | `Id`, `CreatedAt`, `ModuleId: Guid`, `Title: string`, `Kind: ProblemKind`, `ExternalIdentifier: string`, `GitHubTaskId: Guid?`, `Order: int`, `IsRequired: bool`, `Rating: int?` | `UNIQUE(ModuleId, Order)` implemented. `CK_ModuleProblems_GitHubTaskId_Value` requires `GitHubTaskId` for `GitHubTask` problems and forbids it for `CodeforcesProblem`. `ProblemKind`: `CodeforcesProblem = 1`, `GitHubTask = 2`. FKs to `Module` and `GitHubTask` use `Restrict`. Table name is `ModuleProblem` (singular, unchanged). Navigation: `Module`, `GitHubTask`. |
 | GitHubTask | `Id`, `CreatedAt`, `TemplateRepository: string`, `WorkflowFileName: string`, `MinPassingTests: int?`, `IsActive: bool` | `TemplateRepository` required, `WorkflowFileName` defaults to `test.yml`. Table name is `GitHubTask` (singular, unchanged). `TaskVersion` is not modelled yet (see §3). |
 | Exam | `Id`, `CreatedAt`, `Title`, `PassThreshold: int`, `ModuleId: Guid` | `Title` ≤ 150, `PassThreshold` is `1–100` (`CK_Exams_PassThreshold_Range`), `UNIQUE(ModuleId)` implemented. `HasPassed(score)` returns `score >= PassThreshold`. Navigation: `Module`, `Questions`. |
@@ -23,7 +23,7 @@ This document distinguishes Domain entities that exist in code from the relation
 | Technology | `Id`, `CreatedAt`, `Name: string`, `Slug: string`, `Description: string?`, `Kind: TechnologyKind`, `Order: int`, `ParentId: Guid?` | `Name` ≤ 100, `Slug` ≤ 100, `Description` ≤ 500, `Order > 0`, non-empty name and slug; self-referencing parent FK uses `Restrict`; filtered unique indexes enforce one `Slug` and one `Order` per level. `TechnologyKind`: `Language = 1`, `Framework = 2`, `Topic = 3`, `Tool = 4`. Navigation: `Parent`, `Children`. |
 | Resource | `Id`, `CreatedAt`, `TechnologyId: Guid?`, `Title: string`, `Description: string?`, `Kind: ResourceKind`, `Url: string?`, `Citation: string?`, `Language: string`, `Level: ResourceLevel`, `IsPaid: bool`, `Status: ResourceStatus`, `ConsecutiveFailureCount: int`, `LastCheckedAt: DateTimeOffset?`, `CreatedByUserId: Guid?` | `Title` ≤ 200, `Url` ≤ 2000, `Citation` ≤ 500, `Language` ≤ 10, non-empty title and language, non-negative failure count; index on `(TechnologyId, Status)`; FKs to `Technology` and `User` use `SetNull`. New rows default to `ResourceStatus.Approved`. |
 | CapstoneProject | `Id`, `CreatedAt`, `TrackId: Guid`, `Title: string`, `Description: string`, `TaskId: Guid` | `Title` ≤ 150 and non-empty, `Description` ≤ 4000, `UNIQUE(TrackId)` and `UNIQUE(TaskId)` implemented (one capstone per Track, one starter template per capstone); FKs to `Track` and `GitHubTask` use `Restrict`. Navigation: `Track`, `Task`, `Milestones`. |
-| ProjectMilestone | `Id`, `CreatedAt`, `ProjectId: Guid`, `ModuleId: Guid?`, `Title: string`, `Instructions: string`, `Order: int`, `WorkflowJobName: string` | `Title` ≤ 150, `Instructions` ≤ 2000, `WorkflowJobName` ≤ 100, `Order > 0`, non-empty title and job name; `UNIQUE(ProjectId, Order)` and `UNIQUE(ProjectId, WorkflowJobName)` implemented; FKs to `CapstoneProject` and `Module` use `Restrict`. Navigation: `Project`, `Module`. |
+| ProjectMilestone | `Id`, `CreatedAt`, `ProjectId: Guid`, `TrackId: Guid`, `ModuleId: Guid?`, `Title: string`, `Instructions: string`, `Order: int`, `WorkflowJobName: string` | `Title` ≤ 150, `Instructions` ≤ 2000, `WorkflowJobName` ≤ 100, `Order > 0`, non-empty title and job name; `UNIQUE(ProjectId, Order)` and `UNIQUE(ProjectId, WorkflowJobName)` implemented; Restrictive composite FKs require the Capstone project and optional Module to share the Track. Navigation: `Project`, `Module`. |
 
 `Id` and `CreatedAt` are inherited from `BaseEntity`.
 
@@ -49,7 +49,7 @@ This document distinguishes Domain entities that exist in code from the relation
 
 - Configurations exist for `User`, `Track`, `Module`, `Lesson`, `LessonResource`, `ModuleProblem`, `Exam`, `ExamQuestion`, `ExamOption`, `UserProgress`, `TrackEnrollment`, `UserExternalAccount`, `UserProblemCompletion`, `Technology`, `Resource`, `CapstoneProject`, and `ProjectMilestone`; required relationships use explicit foreign keys and the unique indexes in §5. Only `GitHubTask` is mapped by convention, with no configuration file.
 - `UserProgressConfiguration` maps the unique `(UserId, ModuleId)` index; `TrackEnrollmentConfiguration` maps the unique `(UserId, TrackId)` index; `UserExternalAccountConfiguration` maps the unique `(UserId, Platform)` index and filtered unique indexes on verified `(Platform, Handle)` and non-null `(Platform, ExternalNumericId)`.
-- Navigation properties (`Track.Modules`/`TrackEnrollments`, `Module.Track`/`Lessons`/`Exam`, `Lesson.Module`, `Exam.Module`, `UserProgress.User`/`Module`, `TrackEnrollment.User`/`Track`, `LessonResource.Lesson`) are implemented. `Lesson.Resources` is intentionally not defined; resources are queried through `LessonResource`.
+- Navigation properties (`Track.Modules`/`TrackEnrollments`, `Module.Track`/`Lessons`/`Exam`, `Lesson.Module`, `Exam.Module`, `UserProgress.User`/`Module`, `TrackEnrollment.User`/`Track`, `LessonResource.Lesson`/`Resource`) are implemented. `Lesson.Resources` is intentionally not defined; resources are queried through `LessonResource`.
 - `ExamQuestion`/`ExamOption` are implemented and reached through `Exam.Questions`; see §3.
 
 ## 3. MVP Entities: Persistence Status
@@ -60,7 +60,7 @@ Keep Track enrollment distinct from per-Module progress. Fields: `Id`, `UserId`,
 
 ### LessonResource (Implemented)
 
-Allow one Lesson to cite multiple learning sources. Fields: `Id`, `LessonId`, `Title`, `Kind`, `Url?`, `Citation?`, and `Order`. The entity, configuration, repository, and migration exist. URL/citation validation and authoring workflow remain target behavior.
+A join between a Lesson and a shared `Resource`. Fields: `Id`, `LessonId`, `ResourceId`, `Order`, and `Note?`. `ResourceId` is required with a `Restrict` FK; `Note` ≤ 300. Title, kind, URL, and citation live on `Resource`. The entity, configuration, repository, and the Step 2 migration exist. Resource authoring/validation remains target behavior.
 
 ### UserExternalAccount (Implemented)
 
@@ -119,7 +119,7 @@ The current database indexes are enforced; duplicate-prevention in Application i
 | `UserProgress` | `UNIQUE(UserId, ModuleId)` | Exactly one progress row per learner + Module. |
 | `Exam` | `UNIQUE(ModuleId)` | At most one Exam per Module. |
 | `TrackEnrollment` | `UNIQUE(UserId, TrackId)` | One enrollment per learner + Track. |
-| `LessonResource` | `UNIQUE(LessonId, Order)` (target) | No two resources share an `Order` within one Lesson. The index is not in the current migration; tracked by #283. |
+| `LessonResource` | `UNIQUE(LessonId, Order)` | No two resources share an `Order` within one Lesson. |
 
 Reordering or inserting in the middle must shift sibling `Order` values inside the same `UnitOfWork` transaction so the constraint never observes a duplicate. Reordering a `Published` Track after learners have started is discouraged: existing `UserProgress` rows stay keyed to Modules (by `ModuleId`, never by `Order`), but product must confirm the unlock impact before approving the change.
 

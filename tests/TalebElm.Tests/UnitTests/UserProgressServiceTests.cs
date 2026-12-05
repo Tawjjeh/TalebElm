@@ -10,29 +10,96 @@ namespace TalebElm.Tests.UnitTests;
 
 public class UserProgressServiceTests
 {
+    // ---- helpers -------------------------------------------------------
+
+    private static Mock<IUnitOfWork> CreateUnitOfWork(
+        List<UserProgress> progressRows,
+        Guid? trackId = null,
+        List<ModuleProblem>? problems = null,
+        List<UserProblemCompletion>? completions = null)
+    {
+        var progressRepo = new Mock<IUserProgressRepository>();
+        progressRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(progressRows);
+        progressRepo.Setup(r => r.GetByUserAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(progressRows);
+        progressRepo.Setup(r => r.GetByUserAndTrackAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(progressRows);
+
+        var problemRepo = new Mock<IModuleProblemRepository>();
+        problemRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(problems ?? new List<ModuleProblem>());
+
+        var completionRepo = new Mock<IUserProblemCompletionRepository>();
+        completionRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(completions ?? new List<UserProblemCompletion>());
+
+        var tracks = new Mock<ITrackRepository>();
+        tracks.Setup(t => t.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Track { Id = trackId ?? Guid.NewGuid() });
+
+        var unitOfWork = new Mock<IUnitOfWork>();
+        unitOfWork.Setup(u => u.UserProgresses).Returns(progressRepo.Object);
+        unitOfWork.Setup(u => u.ModuleProblems).Returns(problemRepo.Object);
+        unitOfWork.Setup(u => u.UserProblemCompletions).Returns(completionRepo.Object);
+        unitOfWork.Setup(u => u.Tracks).Returns(tracks.Object);
+        return unitOfWork;
+    }
+
+    private static ModuleProblem Problem(Guid moduleId, bool isRequired = true) =>
+        new() { Id = Guid.NewGuid(), ModuleId = moduleId, IsRequired = isRequired };
+
+    private static UserProblemCompletion Completion(Guid userId, ModuleProblem problem) =>
+        new(userId, problem, DateTime.UtcNow);
+
+    // `required` required problems; the user has completed the first `completed` of them.
+    private static (List<ModuleProblem> Problems, List<UserProblemCompletion> Completions) Scenario(
+        Guid userId, Guid moduleId, int required, int completed)
+    {
+        var problems = Enumerable.Range(0, required).Select(_ => Problem(moduleId)).ToList();
+        var completions = problems.Take(completed).Select(p => Completion(userId, p)).ToList();
+        return (problems, completions);
+    }
+
     [Fact]
-    public async Task GetMyProgressAsync_FiltersByUser()
+    public async Task GetMyProgressAsync_UsesUserScopedRepositoryQuery()
     {
         var userId = Guid.NewGuid();
-        var otherId = Guid.NewGuid();
         var rows = new List<UserProgress>
         {
             new() { UserId = userId, ModuleId = Guid.NewGuid(), IsUnlocked = true, PassedExam = false, Score = 0 },
-            new() { UserId = otherId, ModuleId = Guid.NewGuid(), IsUnlocked = true, PassedExam = true, Score = 10 }
+            new() { UserId = userId, ModuleId = Guid.NewGuid(), IsUnlocked = true, PassedExam = true, Score = 10 }
         };
         var repository = new Mock<IUserProgressRepository>();
+        repository.Setup(r => r.GetByUserAsync(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(rows);
 
-        repository.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(rows);
+        var problemRepo = new Mock<IModuleProblemRepository>();
+        problemRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<ModuleProblem>());
+        var completionRepo = new Mock<IUserProblemCompletionRepository>();
+        completionRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<UserProblemCompletion>());
 
         var unitOfWork = new Mock<IUnitOfWork>();
         unitOfWork.Setup(u => u.UserProgresses).Returns(repository.Object);
+        unitOfWork.Setup(u => u.ModuleProblems).Returns(problemRepo.Object);
+        unitOfWork.Setup(u => u.UserProblemCompletions).Returns(completionRepo.Object);
 
         var service = new UserProgressService(unitOfWork.Object);
 
         var result = await service.GetMyProgressAsync(userId);
 
-        Assert.Single(result);
-        Assert.Equal(rows[0].ModuleId, result[0].ModuleId);
+        Assert.Equal(
+            rows.Select(p => p.ModuleId).ToArray(),
+            result.Select(p => p.ModuleId).ToArray());
+
+        repository.Verify(
+            r => r.GetByUserAsync(userId, It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        repository.Verify(
+            r => r.GetAllAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]
@@ -44,13 +111,7 @@ public class UserProgressServiceTests
         {
             new() { UserId = userId, ModuleId = Guid.NewGuid(), IsUnlocked = true, PassedExam = true, Score = 70 }
         };
-        var repository = new Mock<IUserProgressRepository>();
-        repository.Setup(r => r.GetByUserAndTrackAsync(userId, trackId, It.IsAny<CancellationToken>())).ReturnsAsync(rows);
-        var tracks = new Mock<ITrackRepository>();
-        tracks.Setup(t => t.GetByIdAsync(trackId, It.IsAny<CancellationToken>())).ReturnsAsync(new Track { Id = trackId });
-        var unitOfWork = new Mock<IUnitOfWork>();
-        unitOfWork.Setup(u => u.Tracks).Returns(tracks.Object);
-        unitOfWork.Setup(u => u.UserProgresses).Returns(repository.Object);
+        var unitOfWork = CreateUnitOfWork(rows, trackId);
 
         var service = new UserProgressService(unitOfWork.Object);
 
@@ -81,12 +142,8 @@ public class UserProgressServiceTests
         using var cts = new CancellationTokenSource();
         cts.Cancel();
         var repository = new Mock<IUserProgressRepository>();
-        repository.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .Returns((CancellationToken ct) =>
-            {
-                ct.ThrowIfCancellationRequested();
-                return Task.FromResult<IReadOnlyList<UserProgress>>(new List<UserProgress>());
-            });
+        repository.Setup(r => r.GetByUserAsync(It.IsAny<Guid>(), cts.Token))
+            .ThrowsAsync(new OperationCanceledException(cts.Token));
         var unitOfWork = new Mock<IUnitOfWork>();
         unitOfWork.Setup(u => u.UserProgresses).Returns(repository.Object);
 
@@ -123,6 +180,91 @@ public class UserProgressServiceTests
             () => service.GetByTrackAsync(Guid.NewGuid(), trackId, cts.Token));
     }
 
+    [Theory]
+    [InlineData(0, 0)] // none required
+    [InlineData(3, 1)] // partial
+    [InlineData(3, 3)] // full
+    public async Task GetMyProgressAsync_ComputesRequiredProblemCounts(int required, int completed)
+    {
+        var userId = Guid.NewGuid();
+        var moduleId = Guid.NewGuid();
+        var (problems, completions) = Scenario(userId, moduleId, required, completed);
+        var rows = new List<UserProgress> { new() { UserId = userId, ModuleId = moduleId } };
+        var service = new UserProgressService(CreateUnitOfWork(rows, null, problems, completions).Object);
+
+        var item = Assert.Single(await service.GetMyProgressAsync(userId));
+
+        Assert.Equal(required, item.RequiredProblemsTotal);
+        Assert.Equal(completed, item.RequiredProblemsCompleted);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(3, 1)]
+    [InlineData(3, 3)]
+    public async Task GetByTrackAsync_ComputesRequiredProblemCounts(int required, int completed)
+    {
+        var userId = Guid.NewGuid();
+        var trackId = Guid.NewGuid();
+        var moduleId = Guid.NewGuid();
+        var (problems, completions) = Scenario(userId, moduleId, required, completed);
+        var rows = new List<UserProgress> { new() { UserId = userId, ModuleId = moduleId } };
+        var service = new UserProgressService(CreateUnitOfWork(rows, trackId, problems, completions).Object);
+
+        var item = Assert.Single(await service.GetByTrackAsync(userId, trackId));
+
+        Assert.Equal(required, item.RequiredProblemsTotal);
+        Assert.Equal(completed, item.RequiredProblemsCompleted);
+    }
+
+    [Fact]
+    public async Task GetMyProgressAsync_IgnoresOptionalProblemsAndOtherUsersCompletions()
+    {
+        var userId = Guid.NewGuid();
+        var moduleId = Guid.NewGuid();
+        var required = Problem(moduleId);
+        var optional = Problem(moduleId, isRequired: false);
+        var rows = new List<UserProgress> { new() { UserId = userId, ModuleId = moduleId } };
+        var completions = new List<UserProblemCompletion>
+        {
+            Completion(userId, optional),          // optional: not counted
+            Completion(Guid.NewGuid(), required)   // someone else's: not counted
+        };
+        var service = new UserProgressService(
+            CreateUnitOfWork(rows, null, new List<ModuleProblem> { required, optional }, completions).Object);
+
+        var item = Assert.Single(await service.GetMyProgressAsync(userId));
+
+        Assert.Equal(1, item.RequiredProblemsTotal);
+        Assert.Equal(0, item.RequiredProblemsCompleted);
+    }
+
+    [Fact]
+    public async Task GetMyProgressAsync_NewRequiredProblemAdded_DoesNotRelockUser()
+    {
+        var userId = Guid.NewGuid();
+        var moduleId = Guid.NewGuid();
+        var (problems, completions) = Scenario(userId, moduleId, required: 2, completed: 2);
+        problems.Add(Problem(moduleId)); // a new required problem is added later: now 2/3
+
+        var progress = new UserProgress
+        {
+            UserId = userId,
+            ModuleId = moduleId,
+            IsUnlocked = true,
+            CompletedRequiredProblems = true // sticky flag already stored
+        };
+        var service = new UserProgressService(
+            CreateUnitOfWork(new List<UserProgress> { progress }, null, problems, completions).Object);
+
+        var item = Assert.Single(await service.GetMyProgressAsync(userId));
+
+        Assert.Equal(3, item.RequiredProblemsTotal);
+        Assert.Equal(2, item.RequiredProblemsCompleted);
+        Assert.True(item.IsUnlocked);
+        Assert.True(progress.CompletedRequiredProblems);
+    }
+
     #region AdminUnlockAsync_Method_Tests
 
     private readonly Guid _adminId = Guid.NewGuid();
@@ -141,17 +283,30 @@ public class UserProgressServiceTests
         progresses.Setup(r => r.GetByUserAndModuleAsync(_learnerId, _moduleId, It.IsAny<CancellationToken>())).ReturnsAsync(progress);
         var enrollments = new Mock<ITrackEnrollmentRepository>();
         enrollments.Setup(r => r.ExistsAsync(_learnerId, _trackId, It.IsAny<CancellationToken>())).ReturnsAsync(enrolled);
+
+        // AdminUnlockAsync now also computes required-problem counts for the response.
+        var problemRepo = new Mock<IModuleProblemRepository>();
+        problemRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new List<ModuleProblem>());
+        var completionRepo = new Mock<IUserProblemCompletionRepository>();
+        completionRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new List<UserProblemCompletion>());
+
         var unitOfWork = new Mock<IUnitOfWork>();
         unitOfWork.Setup(u => u.Users).Returns(users.Object);
         unitOfWork.Setup(u => u.Modules).Returns(modules.Object);
         unitOfWork.Setup(u => u.UserProgresses).Returns(progresses.Object);
         unitOfWork.Setup(u => u.TrackEnrollments).Returns(enrollments.Object);
+        unitOfWork.Setup(u => u.ModuleProblems).Returns(problemRepo.Object);
+        unitOfWork.Setup(u => u.UserProblemCompletions).Returns(completionRepo.Object);
         return (unitOfWork, users, modules, progresses, enrollments);
     }
 
     private static User StudentLearner(Guid id) => new()
     {
-        Id = id, Name = "Learner", Email = "learner@test.com", PasswordHash = "hash", Role = UserRole.Student
+        Id = id,
+        Name = "Learner",
+        Email = "learner@test.com",
+        PasswordHash = "hash",
+        Role = UserRole.Student
     };
 
     [Fact]
@@ -198,8 +353,12 @@ public class UserProgressServiceTests
     {
         var existing = new UserProgress
         {
-            UserId = _learnerId, ModuleId = _moduleId,
-            IsUnlocked = false, PassedExam = true, Score = 85, CompletedRequiredProblems = true
+            UserId = _learnerId,
+            ModuleId = _moduleId,
+            IsUnlocked = false,
+            PassedExam = true,
+            Score = 85,
+            CompletedRequiredProblems = true
         };
         var (unitOfWork, _, _, progresses, _) = ArrangeUnlock(
             StudentLearner(_learnerId), new Module { Id = _moduleId, TrackId = _trackId }, existing);
@@ -221,8 +380,12 @@ public class UserProgressServiceTests
     {
         var existing = new UserProgress
         {
-            UserId = _learnerId, ModuleId = _moduleId,
-            IsUnlocked = true, PassedExam = false, Score = 40, CompletedRequiredProblems = false
+            UserId = _learnerId,
+            ModuleId = _moduleId,
+            IsUnlocked = true,
+            PassedExam = false,
+            Score = 40,
+            CompletedRequiredProblems = false
         };
         var (unitOfWork, _, _, progresses, _) = ArrangeUnlock(
             StudentLearner(_learnerId), new Module { Id = _moduleId, TrackId = _trackId }, existing);
@@ -254,7 +417,11 @@ public class UserProgressServiceTests
     {
         var admin = new User
         {
-            Id = _learnerId, Name = "Admin", Email = "admin@test.com", PasswordHash = "hash", Role = UserRole.Admin
+            Id = _learnerId,
+            Name = "Admin",
+            Email = "admin@test.com",
+            PasswordHash = "hash",
+            Role = UserRole.Admin
         };
         var (unitOfWork, _, _, _, _) = ArrangeUnlock(
             admin, new Module { Id = _moduleId, TrackId = _trackId }, progress: null);

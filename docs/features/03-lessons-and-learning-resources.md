@@ -30,17 +30,15 @@ Let a learner study an authored explanation for each Lesson and open the books, 
 |---|---|---|---|---|
 | LessonResource | Id | Guid | No | Inherited primary key |
 | LessonResource | LessonId | Guid | No | Required FK to Lesson |
-| LessonResource | Title | string | No | Short label shown to the learner, such as “Official C# docs” |
-| LessonResource | Kind | LessonResourceKind | No | Book, Documentation, Video, Article, Repository, or Other |
-| LessonResource | Url | string | Yes | External URL; null only when the resource is a bibliographic citation without a URL |
-| LessonResource | Citation | string | Yes | Author/title/edition/page for a book or other non-URL reference |
+| LessonResource | ResourceId | Guid | No | Required FK to the shared `Resource` |
+| LessonResource | Note | string | Yes | Optional lesson-specific guidance, max 300 |
 | LessonResource | Order | int | No | Display order within the Lesson |
 
-Keep `LessonType` separate from `LessonResourceKind`: the former describes lesson format and is stored on Lesson (Decision 13); the latter describes a cited source. `Lesson.Type` is implemented with a default of `Text` and rejects values outside 1–3 at the database level.
+Title, kind, URL, and citation live on the shared `Resource`. Keep `LessonType` separate from the resource kind: the former describes lesson format and is stored on Lesson (Decision 13); the latter describes a cited source. `Resource` stores `ResourceKind`; `LessonResourceResponse` maps it back to the existing `LessonResourceKind` contract, so `Course` and `Other` both surface as `Other`. `Lesson.Type` is implemented with a default of `Text` and rejects values outside 1–3 at the database level.
 
 ### Application Contract (Implemented)
 
-- `LessonResourceResponse` carries `Id`, `Title`, `Kind`, `Url`, `Citation`, and `Order`.
+- `LessonResourceResponse` carries `Id`, `Title`, `Kind`, `Url`, `Citation`, and `Order`, mapped from the joined `Resource`.
 - `LessonDetailResponse` carries `Id`, `ModuleId`, `Title`, `Content`, `Order`, and an ordered resource list.
 - `ILessonService.GetByModuleAsync` returns ordered `LessonResponse` items; `GetByIdAsync` returns the detail with resources. `CreateLessonRequest` and `UpdateLessonRequest` carry `Title`, `ModuleId`, `Order`, `Content`, and `Type`; write methods on `ILessonService` are still Target (#284).
 

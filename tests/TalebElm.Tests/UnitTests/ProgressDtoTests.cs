@@ -24,13 +24,31 @@ public class ProgressDtoTests
         Assert.Equal(3, response.RequiredProblemsCompleted);
     }
 
-    [Fact]
-    public void ProgressResponse_DefaultsRequiredProblemsCountsToZero()
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(5, 3)]
+    [InlineData(5, 5)]
+    public void ProgressResponse_StoresRequiredProblemCounts(int total, int completed)
     {
-        var moduleId = Guid.NewGuid();
-        var response = new ProgressResponse(moduleId, IsUnlocked: true, PassedExam: true, Score: 100);
+        var response = new ProgressResponse(
+            Guid.NewGuid(),
+            IsUnlocked: true,
+            PassedExam: true,
+            Score: 100,
+            RequiredProblemsTotal: total,
+            RequiredProblemsCompleted: completed);
 
-        Assert.Equal(0, response.RequiredProblemsTotal);
-        Assert.Equal(0, response.RequiredProblemsCompleted);
+        Assert.Equal(total, response.RequiredProblemsTotal);
+        Assert.Equal(completed, response.RequiredProblemsCompleted);
+    }
+
+    [Fact]
+    public void ProgressResponse_CountsDoNotAffectIsUnlocked()
+    {
+        var full = new ProgressResponse(Guid.NewGuid(), false, false, 0, 5, 5);
+        var partial = new ProgressResponse(Guid.NewGuid(), true, false, 0, 5, 2);
+
+        Assert.False(full.IsUnlocked);
+        Assert.True(partial.IsUnlocked);
     }
 }

@@ -1,6 +1,6 @@
 # Feature Specification: Module Practice Problems & External Verification
 
-> **Status discipline:** The `ModuleProblem`, `UserExternalAccount`, and `UserProblemCompletion` entities, their EF Core configurations/migrations, `IUserExternalAccountRepository`, `ICodeforcesChallengeService` (challenge generation only), and `ExternalAccountResponse` are **Implemented**; the `ICodeforcesClient` contract exists without an implementation. Handle verification, solve verification, `UserProblemCompletion` writes, and endpoints remain **Target** (Phase 3).
+> **Status discipline:** The `ModuleProblem`, `UserExternalAccount`, and `UserProblemCompletion` entities, their EF Core configurations/migrations, `IUserExternalAccountRepository`, `ICodeforcesChallengeService` (challenge generation only), `ExternalAccountResponse`, and the `ICodeforcesClient` contract with its Infrastructure HTTP implementation are **Implemented**. Handle verification, solve verification, `UserProblemCompletion` writes, and endpoints remain **Target** (Phase 3).
 > Adheres strictly to the **Zero Manual Gating** principle: all verification is executed automatically by the server.
 > External API rules are marked **"Verify against official docs (codeforces.com/apiHelp)"**.
 

@@ -25,6 +25,7 @@ public class LessonResourceRepository(AppDbContext context) : ILessonResourceRep
     {
         return await context.LessonResources
             .AsNoTracking()
+            .Include(r => r.Resource)
             .Where(r => r.LessonId == lessonId)
             .OrderBy(r => r.Order)
             .ToListAsync(ct);

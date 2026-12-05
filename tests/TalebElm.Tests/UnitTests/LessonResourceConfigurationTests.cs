@@ -22,6 +22,21 @@ public class LessonResourceConfigurationTests : SqliteTestBase
     }
 
     [Fact]
+    public void Model_ShouldConfigureRequiredResourceRelationshipAndNoteLength()
+    {
+        var entityType = DbContext.Model.FindEntityType(typeof(LessonResource));
+        Assert.NotNull(entityType);
+
+        var foreignKey = entityType!.GetForeignKeys()
+            .Single(fk => fk.PrincipalEntityType.ClrType == typeof(Resource));
+
+        Assert.True(foreignKey.IsRequired);
+        Assert.Equal(nameof(LessonResource.ResourceId), foreignKey.Properties.Single().Name);
+        Assert.Equal(DeleteBehavior.Restrict, foreignKey.DeleteBehavior);
+        Assert.Equal(300, entityType.FindProperty(nameof(LessonResource.Note))!.GetMaxLength());
+    }
+
+    [Fact]
     public async Task DeleteLesson_WithAssociatedResources_ThrowsDbUpdateException()
     {
         var (lesson, _) = await CreateLessonWithResourceAsync();
@@ -41,16 +56,26 @@ public class LessonResourceConfigurationTests : SqliteTestBase
         {
             Id = Guid.NewGuid(),
             LessonId = lesson.Id,
-            Title = "First",
-            Kind = LessonResourceKind.Article,
+            ResourceId = resource.ResourceId,
+            Resource = new Resource
+            {
+                Title = "First",
+                Kind = ResourceKind.Article,
+                Language = "en",
+            },
             Order = 1
         };
         var second = new LessonResource
         {
             Id = Guid.NewGuid(),
             LessonId = lesson.Id,
-            Title = "Second",
-            Kind = LessonResourceKind.Video,
+            ResourceId = resource.ResourceId,
+            Resource = new Resource
+            {
+                Title = "Second",
+                Kind = ResourceKind.Video,
+                Language = "en",
+            },
             Order = 2
         };
         var otherLesson = new Lesson
@@ -65,8 +90,13 @@ public class LessonResourceConfigurationTests : SqliteTestBase
         {
             Id = Guid.NewGuid(),
             LessonId = otherLesson.Id,
-            Title = "Other resource",
-            Kind = LessonResourceKind.Book,
+            ResourceId = resource.ResourceId,
+            Resource = new Resource
+            {
+                Title = "Other resource",
+                Kind = ResourceKind.Book,
+                Language = "en",
+            },
             Order = 1
         };
 
@@ -97,9 +127,14 @@ public class LessonResourceConfigurationTests : SqliteTestBase
         {
             Id = Guid.NewGuid(),
             LessonId = lesson.Id,
-            Title = "Docs",
-            Kind = LessonResourceKind.Documentation,
-            Url = "https://example.com/docs",
+            ResourceId = Guid.NewGuid(),
+            Resource = new Resource
+            {
+                Title = "Docs",
+                Kind = ResourceKind.Documentation,
+                Url = "https://example.com/docs",
+                Language = "en",
+            },
             Order = 3
         };
 

@@ -2,7 +2,7 @@
 
 ## 1. MVP Scope & Objective
 
-Let a learner choose a software-learning Track, then study its Modules and Lessons in order. Track listing is live at `GET /api/tracks`. Enrollment and lesson reads exist as Application services, but their HTTP endpoints are still target.
+Let a learner choose a software-learning Track, then study its Modules and Lessons in order. Track listing is live at `GET /api/tracks`. Enrollment and the nested Module/Lesson read endpoints are live.
 
 ## 2. Database & Domain Contract (Owned by DB/Domain Team)
 
@@ -185,13 +185,11 @@ change a Track's status; no request body carries a status value.
 | `GET` | `/api/tracks/{id}/modules` | — | `ModuleResponse[]` (planned) | Planned: `200`, `404` |
 | `POST` | `/api/modules` | (planned) | (planned) | Planned: `201`, `400` |
 | `GET` | `/api/modules/{id}` | — | (planned) | Planned: `200`, `404` |
-| `GET` | `/api/modules` | — | — | Service exists; controller is a parameterless placeholder |
 | `PUT` | `/api/modules/{id}` | `UpdateModuleRequest` (planned) | `ModuleResponse` (planned) | Planned: `200`, `400`, `404`, `409` |
 | `DELETE` | `/api/modules/{id}` | — | — | Planned: `204`, `404`, `409` |
-| `GET` | `/api/modules/{id}/lessons` | — | `LessonResponse[]` (planned) | Planned: `200`, `404` |
+| `GET` | `/api/modules/{id}/lessons` | — | `LessonResponse[]` ordered | Live: `200`, `401`, `403`, `404` |
 | `POST` | `/api/lessons` | (planned) | (planned) | Planned: `201`, `400` |
-| `GET` | `/api/lessons` | — | — | Service exists; controller is a parameterless placeholder |
-| `GET` | `/api/lessons/{id}` | — | `LessonResponse` (planned) | Planned: `200`, `404` |
+| `GET` | `/api/lessons/{id}` | — | `LessonDetailResponse` with ordered resources | Live: `200`, `401`, `403`, `404` |
 | `PUT` | `/api/lessons/{id}` | `UpdateLessonRequest` (planned) | `LessonResponse` (planned) | Planned: `200`, `400`, `404`, `409` |
 | `DELETE` | `/api/lessons/{id}` | — | — | Planned: `204`, `404`, `409` |
 
@@ -207,13 +205,15 @@ change a Track's status; no request body carries a status value.
 
 - TrackService validates `CreateTrackRequest` with FluentValidation; Name and Description must not be empty.
 - Module and Lesson create/update validators exist and are registered, but no controller invokes them yet.
-- The learner-facing Track browse/detail and nested Module/Lesson routes in the table are planned; current controller actions are parameterless placeholders.
+- The learner-facing Track browse/detail and nested Module/Lesson read routes are live; the Module and Lesson write routes in the table remain planned.
 
 ## 5. Domain Exceptions
 
 | Exception | When Thrown |
 |---|---|
-| `NotFoundException` | Track / Module / Lesson lookup by ID returns `null` |
+| `NotFoundException` | Track / Module / Lesson lookup by ID returns `null`, or the Track is not published |
+| `UnauthorizedException` | The request carries no authenticated user id |
+| `ForbiddenException` | The student is not enrolled in the Track or the Module is not unlocked |
 | `ValidationException` | Missing required fields, duplicate `Order` values (planned), or a Track lifecycle transition that the rules above do not allow |
 | `NotImplementedException` | Remaining placeholder controller actions and unimplemented use cases |
 

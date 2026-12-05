@@ -26,6 +26,14 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
     private readonly SqliteConnection _keepAlive;
     private Guid _publishedTrackId;
     private Guid _draftTrackId;
+    private Guid _unlockedModuleId;
+    private Guid _lockedModuleId;
+    private Guid _draftModuleId;
+    private Guid _firstLessonId;
+    private Guid _secondLessonId;
+    private Guid _lockedLessonId;
+    private Guid _draftLessonId;
+    private Guid _studentId;
 
     public TalebElmApiFactory()
     {
@@ -36,7 +44,7 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
     }
 
     /// <summary>
-    /// A published Track with one Module, seeded when the host is created.
+    /// A published Track with two Modules, seeded when the host is created.
     /// </summary>
     public Guid PublishedTrackId => _publishedTrackId;
 
@@ -44,6 +52,30 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
     /// A draft Track with one Module, seeded when the host is created.
     /// </summary>
     public Guid DraftTrackId => _draftTrackId;
+
+    /// <summary>The first Module of the published Track, unlocked for <see cref="StudentId"/>.</summary>
+    public Guid UnlockedModuleId => _unlockedModuleId;
+
+    /// <summary>The second Module of the published Track, locked for <see cref="StudentId"/>.</summary>
+    public Guid LockedModuleId => _lockedModuleId;
+
+    /// <summary>The only Module of the draft Track.</summary>
+    public Guid DraftModuleId => _draftModuleId;
+
+    /// <summary>The first lesson of <see cref="UnlockedModuleId"/>, by order.</summary>
+    public Guid FirstLessonId => _firstLessonId;
+
+    /// <summary>The second lesson of <see cref="UnlockedModuleId"/>, by order.</summary>
+    public Guid SecondLessonId => _secondLessonId;
+
+    /// <summary>A lesson inside <see cref="LockedModuleId"/>.</summary>
+    public Guid LockedLessonId => _lockedLessonId;
+
+    /// <summary>A lesson inside <see cref="DraftModuleId"/>.</summary>
+    public Guid DraftLessonId => _draftLessonId;
+
+    /// <summary>A Student enrolled in the published Track.</summary>
+    public Guid StudentId => _studentId;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -76,13 +108,22 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
             Status = TrackStatus.Published
         };
         db.Tracks.Add(track);
-        db.Modules.Add(new Module
+        var unlockedModule = new Module
         {
             Track = track,
             Title = "Module 1",
             Summary = "First module",
             Order = 1
-        });
+        };
+        var lockedModule = new Module
+        {
+            Track = track,
+            Title = "Module 2",
+            Summary = "Second module",
+            Order = 2
+        };
+        db.Modules.AddRange(unlockedModule, lockedModule);
+
         var draftTrack = new Track
         {
             Name = "Draft track",
@@ -90,17 +131,85 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
             Status = TrackStatus.Draft
         };
         db.Tracks.Add(draftTrack);
-        db.Modules.Add(new Module
+        var draftModule = new Module
         {
             Track = draftTrack,
             Title = "Draft module",
             Summary = "First module",
             Order = 1
+        };
+        db.Modules.Add(draftModule);
+
+        var firstLesson = new Lesson
+        {
+            Module = unlockedModule,
+            Title = "Lesson 1",
+            Content = "First lesson",
+            Order = 1
+        };
+        var secondLesson = new Lesson
+        {
+            Module = unlockedModule,
+            Title = "Lesson 2",
+            Content = "Second lesson",
+            Order = 2
+        };
+        var lockedLesson = new Lesson
+        {
+            Module = lockedModule,
+            Title = "Locked lesson",
+            Content = "Locked lesson",
+            Order = 1
+        };
+        var draftLesson = new Lesson
+        {
+            Module = draftModule,
+            Title = "Draft lesson",
+            Content = "Draft lesson",
+            Order = 1
+        };
+        db.Lessons.AddRange(firstLesson, secondLesson, lockedLesson, draftLesson);
+
+        var student = new User
+        {
+            Name = "Student",
+            Email = "student@example.test",
+            PasswordHash = "not-a-real-hash",
+            Role = UserRole.Student
+        };
+        db.Users.Add(student);
+        db.TrackEnrollments.Add(new TrackEnrollment
+        {
+            User = student,
+            Track = track,
+            EnrolledAt = DateTimeOffset.UtcNow
+        });
+        db.UserProgresses.Add(new UserProgress
+        {
+            User = student,
+            Module = unlockedModule,
+            TrackId = track.Id,
+            IsUnlocked = true
+        });
+        db.UserProgresses.Add(new UserProgress
+        {
+            User = student,
+            Module = lockedModule,
+            TrackId = track.Id,
+            IsUnlocked = false
         });
         db.SaveChanges();
 
         _publishedTrackId = track.Id;
         _draftTrackId = draftTrack.Id;
+        _unlockedModuleId = unlockedModule.Id;
+        _lockedModuleId = lockedModule.Id;
+        _draftModuleId = draftModule.Id;
+        _firstLessonId = firstLesson.Id;
+        _secondLessonId = secondLesson.Id;
+        _lockedLessonId = lockedLesson.Id;
+        _draftLessonId = draftLesson.Id;
+        _studentId = student.Id;
     }
 
     protected override void Dispose(bool disposing)
