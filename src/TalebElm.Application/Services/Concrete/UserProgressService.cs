@@ -21,10 +21,8 @@ public class UserProgressService : IUserProgressService
 
     public async Task<IReadOnlyList<ProgressResponse>> GetMyProgressAsync(Guid userId, CancellationToken ct = default)
     {
-        var progress = await _unitOfWork.UserProgresses.GetAllAsync(ct);
+        var progress = await _unitOfWork.UserProgresses.GetByUserAsync(userId, ct);
         return progress
-            .Where(p => p.UserId == userId)
-            .OrderBy(p => p.Module?.Order ?? int.MaxValue)
             .Select(p => new ProgressResponse(p.ModuleId, p.IsUnlocked, p.PassedExam, p.Score))
             .ToList();
     }
