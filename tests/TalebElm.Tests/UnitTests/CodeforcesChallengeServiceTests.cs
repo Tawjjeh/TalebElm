@@ -5,6 +5,7 @@ using TalebElm.Domain.Enums;
 using TalebElm.Domain.Exceptions;
 using TalebElm.Domain.Interfaces;
 using TalebElm.Tests.Infrastructure;
+using TalebElm.Application.DTOs.External;
 
 namespace TalebElm.Tests.UnitTests;
 
@@ -19,6 +20,7 @@ public class CodeforcesChallengeServiceTests
         public Mock<IUserRepository> Users { get; } = new();
         public Mock<IUserExternalAccountRepository> Accounts { get; } = new();
         public List<UserExternalAccount> Added { get; } = new();
+        public FakeCodeforcesClient Codeforces { get; } = new();
         public CodeforcesChallengeService Service { get; }
 
         public Fixture(TimeProvider? timeProvider = null)
@@ -48,7 +50,7 @@ public class CodeforcesChallengeServiceTests
             Uow.Setup(u => u.UserExternalAccounts).Returns(Accounts.Object);
             Uow.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-            Service = new CodeforcesChallengeService(Uow.Object, timeProvider);
+            Service = new CodeforcesChallengeService(Uow.Object, Codeforces, timeProvider);
         }
     }
 
@@ -288,5 +290,191 @@ public class CodeforcesChallengeServiceTests
             () => fixture.Service.GenerateChallengeAsync(Guid.NewGuid(), "tourist"));
 
         Assert.Equal("save failed", exception.Message);
+    }
+
+    // ---------- VerifyHandleOwnershipAsync ----------
+
+    private const string ChallengeToken = "taleb-elm-verify-0123456789abcdef0123456789abcdef";
+    private static readonly DateTime NowUtc = Now.UtcDateTime;
+
+    private static Fixture CreateVerifyFixture() => new(new FixedTimeProvider(Now));
+
+    private static UserExternalAccount PendingAccount(
+        Guid userId,
+        string? token = ChallengeToken,
+        DateTime? expiresAtUtc = null,
+        AccountVerificationStatus status = AccountVerificationStatus.Pending)
+        => new()
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            Platform = ExternalPlatform.Codeforces,
+            Handle = "tourist",
+            Status = status,
+            VerificationToken = token,
+            TokenExpiresAtUtc = expiresAtUtc ?? NowUtc.AddMinutes(10)
+        };
+
+    private static void GivenAccount(Fixture fixture, UserExternalAccount account)
+        => fixture.Accounts
+            .Setup(r => r.GetByUserAndPlatformAsync(account.UserId, ExternalPlatform.Codeforces, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(account);
+
+    private static CodeforcesUser Profile(string? firstName = null, string? organization = null)
+        => new("tourist", firstName, organization, null, null);
+
+    private static void AssertNothingSaved(Fixture fixture)
+        => fixture.Uow.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+    [Fact]
+    public async Task VerifyHandleOwnershipAsync_TokenInFirstName_VerifiesAccount()
+    {
+        var fixture = CreateVerifyFixture();
+        var userId = Guid.NewGuid();
+        var account = PendingAccount(userId);
+        GivenAccount(fixture, account);
+        fixture.Codeforces.Profile = Profile(firstName: ChallengeToken);
+
+        var response = await fixture.Service.VerifyHandleOwnershipAsync(userId);
+
+        Assert.Equal(AccountVerificationStatus.Verified, account.Status);
+        Assert.Equal(NowUtc, account.VerifiedAtUtc);
+        Assert.Null(account.VerificationToken);
+        Assert.Null(account.TokenExpiresAtUtc);
+        Assert.Equal((int)AccountVerificationStatus.Verified, response.VerificationStatus);
+        Assert.Null(response.VerificationToken);
+        Assert.Null(response.TokenExpiresAt);
+        Assert.Equal(Now, response.VerifiedAt);
+        Assert.Equal("tourist", fixture.Codeforces.LastHandle);
+        fixture.Uow.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task VerifyHandleOwnershipAsync_TokenInOrganization_VerifiesAccount()
+    {
+        var fixture = CreateVerifyFixture();
+        var userId = Guid.NewGuid();
+        var account = PendingAccount(userId);
+        GivenAccount(fixture, account);
+        fixture.Codeforces.Profile = Profile(firstName: "Tourist", organization: $"ITMO {ChallengeToken} University");
+
+        await fixture.Service.VerifyHandleOwnershipAsync(userId);
+
+        Assert.Equal(AccountVerificationStatus.Verified, account.Status);
+        fixture.Uow.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task VerifyHandleOwnershipAsync_TokenMismatch_ThrowsValidationAndKeepsToken()
+    {
+        var fixture = CreateVerifyFixture();
+        var userId = Guid.NewGuid();
+        var account = PendingAccount(userId);
+        GivenAccount(fixture, account);
+        fixture.Codeforces.Profile = Profile(firstName: "Tourist", organization: "ITMO");
+
+        await Assert.ThrowsAsync<ValidationException>(() => fixture.Service.VerifyHandleOwnershipAsync(userId));
+
+        Assert.Equal(AccountVerificationStatus.Pending, account.Status);
+        Assert.Equal(ChallengeToken, account.VerificationToken);
+        Assert.NotNull(account.TokenExpiresAtUtc);
+        Assert.Null(account.VerifiedAtUtc);
+        Assert.Equal(1, fixture.Codeforces.ProfileCallCount);
+        AssertNothingSaved(fixture);
+    }
+
+    [Fact]
+    public async Task VerifyHandleOwnershipAsync_HandleNotFoundOnCodeforces_ThrowsValidation()
+    {
+        var fixture = CreateVerifyFixture();
+        var userId = Guid.NewGuid();
+        var account = PendingAccount(userId);
+        GivenAccount(fixture, account);
+        fixture.Codeforces.Profile = null;
+
+        await Assert.ThrowsAsync<ValidationException>(() => fixture.Service.VerifyHandleOwnershipAsync(userId));
+
+        Assert.Equal(AccountVerificationStatus.Pending, account.Status);
+        AssertNothingSaved(fixture);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public async Task VerifyHandleOwnershipAsync_ExpiredToken_ThrowsValidationWithoutCallingCodeforces(int minutesFromNow)
+    {
+        var fixture = CreateVerifyFixture();
+        var userId = Guid.NewGuid();
+        GivenAccount(fixture, PendingAccount(userId, expiresAtUtc: NowUtc.AddMinutes(minutesFromNow)));
+        fixture.Codeforces.Profile = Profile(firstName: ChallengeToken);
+
+        await Assert.ThrowsAsync<ValidationException>(() => fixture.Service.VerifyHandleOwnershipAsync(userId));
+
+        Assert.Equal(0, fixture.Codeforces.ProfileCallCount);
+        AssertNothingSaved(fixture);
+    }
+
+    [Fact]
+    public async Task VerifyHandleOwnershipAsync_MissingAccount_ThrowsNotFoundWithoutCallingCodeforces()
+    {
+        var fixture = CreateVerifyFixture();
+
+        await Assert.ThrowsAsync<NotFoundException>(() => fixture.Service.VerifyHandleOwnershipAsync(Guid.NewGuid()));
+
+        Assert.Equal(0, fixture.Codeforces.ProfileCallCount);
+        AssertNothingSaved(fixture);
+    }
+
+    [Fact]
+    public async Task VerifyHandleOwnershipAsync_CodeforcesUnavailable_PropagatesAndWritesNothing()
+    {
+        var fixture = CreateVerifyFixture();
+        var userId = Guid.NewGuid();
+        var account = PendingAccount(userId);
+        GivenAccount(fixture, account);
+        fixture.Codeforces.ProfileException = new ExternalServiceUnavailableException("Codeforces is down.");
+
+        await Assert.ThrowsAsync<ExternalServiceUnavailableException>(
+            () => fixture.Service.VerifyHandleOwnershipAsync(userId));
+
+        Assert.Equal(AccountVerificationStatus.Pending, account.Status);
+        Assert.Equal(ChallengeToken, account.VerificationToken);
+        Assert.NotNull(account.TokenExpiresAtUtc);
+        Assert.Null(account.VerifiedAtUtc);
+        AssertNothingSaved(fixture);
+    }
+
+    [Theory]
+    [InlineData(AccountVerificationStatus.Verified)]
+    [InlineData(AccountVerificationStatus.Expired)]
+    public async Task VerifyHandleOwnershipAsync_NotPending_ThrowsConflictWithoutCallingCodeforces(
+        AccountVerificationStatus status)
+    {
+        var fixture = CreateVerifyFixture();
+        var userId = Guid.NewGuid();
+        GivenAccount(fixture, PendingAccount(userId, status: status));
+        fixture.Codeforces.Profile = Profile(firstName: ChallengeToken);
+
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.Service.VerifyHandleOwnershipAsync(userId));
+
+        Assert.Equal(0, fixture.Codeforces.ProfileCallCount);
+        AssertNothingSaved(fixture);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task VerifyHandleOwnershipAsync_EmptyToken_NeverVerifies(string? token)
+    {
+        var fixture = CreateVerifyFixture();
+        var userId = Guid.NewGuid();
+        var account = PendingAccount(userId, token: token);
+        GivenAccount(fixture, account);
+        fixture.Codeforces.Profile = Profile(firstName: "Tourist", organization: "ITMO");
+
+        await Assert.ThrowsAsync<ValidationException>(() => fixture.Service.VerifyHandleOwnershipAsync(userId));
+
+        Assert.Equal(AccountVerificationStatus.Pending, account.Status);
+        AssertNothingSaved(fixture);
     }
 }
