@@ -2,8 +2,8 @@ using FluentValidation;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using TalebElm.Application;
-using TalebElm.Application.DTOs;
 using TalebElm.Application.Services.Abstraction;
+using TalebElm.Application.DTOs;
 using TalebElm.Domain.Interfaces;
 using TalebElm.Infrastructure;
 
@@ -24,6 +24,7 @@ public class DependencyResolutionTests
         services.AddLogging();
         services.AddInfrastructure(configuration);
         services.AddApplication();
+        services.AddScoped<ICurrentUserService>(_ => new Moq.Mock<ICurrentUserService>().Object);
 
         return services.BuildServiceProvider();
     }
@@ -62,6 +63,8 @@ public class DependencyResolutionTests
         Assert.NotNull(sp.GetRequiredService<IUserRepository>());
         Assert.NotNull(sp.GetRequiredService<IUserProgressRepository>());
         Assert.NotNull(sp.GetRequiredService<ITrackEnrollmentRepository>());
+        Assert.NotNull(sp.GetRequiredService<IModuleProblemRepository>());
+        Assert.NotNull(sp.GetRequiredService<IUserProblemCompletionRepository>());
     }
 
     [Fact]

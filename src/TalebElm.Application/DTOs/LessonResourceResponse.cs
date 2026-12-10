@@ -1,4 +1,4 @@
-﻿using TalebElm.Domain.Enums;
+using TalebElm.Domain.Enums;
 
 namespace TalebElm.Application.DTOs;
 

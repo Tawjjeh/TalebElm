@@ -30,6 +30,7 @@ public class ApplicationRegistrationTests
         var services = new ServiceCollection();
         services.AddApplication();
         services.AddScoped<IUnitOfWork>(_ => new Mock<IUnitOfWork>().Object);
+        services.AddScoped<ICurrentUserService>(_ => new Mock<ICurrentUserService>().Object);
 
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
@@ -41,5 +42,6 @@ public class ApplicationRegistrationTests
         Assert.NotNull(scope.ServiceProvider.GetService<IUserService>());
         Assert.NotNull(scope.ServiceProvider.GetService<IUserProgressService>());
         Assert.NotNull(scope.ServiceProvider.GetService<ITrackEnrollmentService>());
+        Assert.NotNull(scope.ServiceProvider.GetService<ICodeforcesChallengeService>());
     }
 }

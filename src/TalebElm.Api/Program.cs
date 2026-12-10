@@ -1,10 +1,16 @@
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
+using TalebElm.Api.BackgroundServices;
+using TalebElm.Api.Authentication;
 using TalebElm.Api.Middlewares;
+using TalebElm.Api.Services;
 using TalebElm.Application;
 using TalebElm.Application.DTOs;
+using TalebElm.Application.Services.Abstraction;
+using TalebElm.Domain.Enums;
 using TalebElm.Infrastructure;
+using TalebElm.Infrastructure.Authentication;
 using TalebElm.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -54,8 +60,31 @@ builder.Services.AddSwaggerGen(options =>
         });
 });
 
+// JWT options configuration binding
+builder.Services
+    .AddOptions<JwtOptions>()
+    .Bind(builder.Configuration.GetSection(JwtOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApplication();
+builder.Services.Configure<LinkHealthCheckOptions>(
+    builder.Configuration.GetSection(LinkHealthCheckOptions.SectionName));
+builder.Services.AddHostedService<LinkHealthCheckHostedService>();
+builder.Services.AddJwtBearerAuthentication();
+
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("StudentOnly", policy =>
+        policy.RequireRole(UserRole.Student.ToString(), UserRole.Admin.ToString()));
+
+    options.AddPolicy("AdminOnly", policy =>
+        policy.RequireRole(UserRole.Admin.ToString()));
+});
+
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 
 var app = builder.Build();
 
@@ -74,6 +103,7 @@ if (app.Environment.IsDevelopment())
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();

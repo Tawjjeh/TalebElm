@@ -20,6 +20,11 @@ public class ExceptionHandlingMiddleware
         {
             await _next(context);
         }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            if (!context.Response.HasStarted)
+                context.Response.StatusCode = StatusCodes.Status499ClientClosedRequest;
+        }
         catch (Exception ex)
         {
             var (statusCode, _) = Map(ex);
@@ -124,6 +129,8 @@ public class ExceptionHandlingMiddleware
         => exception switch
         {
             NotFoundException => (HttpStatusCode.NotFound, "The requested resource was not found."),
+            UnauthorizedException => (HttpStatusCode.Unauthorized, "Authentication is required."),
+            ForbiddenException => (HttpStatusCode.Forbidden, "You are not allowed to access this resource."),
             TalebElm.Domain.Exceptions.ValidationException => (HttpStatusCode.BadRequest, "A business rule was violated."),
             ConflictException => (HttpStatusCode.Conflict, "A conflicting state or duplicate resource was detected."),
             ExternalServiceUnavailableException => (HttpStatusCode.ServiceUnavailable, "An external service is temporarily unavailable."),
