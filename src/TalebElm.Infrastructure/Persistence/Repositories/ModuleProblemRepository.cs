@@ -26,4 +26,15 @@ public class ModuleProblemRepository(AppDbContext context) : IModuleProblemRepos
         => await context.Set<ModuleProblem>()
             .AsNoTracking()
             .CountAsync(problem => problem.ModuleId == moduleId && problem.IsRequired, ct);
+
+    public async Task<bool> OrderExistsAsync(Guid moduleId, int order, Guid? excludeProblemId = null, CancellationToken ct = default)
+        => await context.Set<ModuleProblem>()
+            .AsNoTracking()
+            .AnyAsync(problem => problem.ModuleId == moduleId
+                && problem.Order == order
+                && (excludeProblemId == null || problem.Id != excludeProblemId), ct);
+
+    public void Remove(ModuleProblem problem)
+        => context.Set<ModuleProblem>().Remove(problem);
+
 }
