@@ -20,14 +20,15 @@ This page separates routes currently declared in `TalebElm.Api` from the routes 
 | POST | `/api/tracks` | `TrackService` create exists, but the action binds `CreateTrackRequest` and still throws domain `NotImplementedException`; it is not wired. |
 | GET | `/api/modules/{moduleId}/lessons` | Returns the ordered lesson summaries of a Module in a published Track that the student has unlocked (`LessonResponse`); `404` for a missing Module or an unpublished Track, `403` when the Module is not unlocked. Requires the `StudentOnly` policy. |
 | GET | `/api/lessons/{lessonId}` | Returns a lesson with its ordered resources (`LessonDetailResponse`); `404` for a missing lesson or one in an unpublished Track, `403` when the Module is not unlocked. Requires the `StudentOnly` policy. |
-| GET | `/api/exams/{id}` | Declared as a placeholder; throws domain `NotImplementedException`. |
-| POST | `/api/exams` | Declared as a placeholder; throws domain `NotImplementedException`. (`ExamService.CreateAsync` is implemented with nested questions, validation, and 404/409 checks; controller wiring is a separate issue.) |
-| POST | `/api/exams/{id}/submit` | Binds `SubmitExamAnswersRequest`, throws domain `NotImplementedException` (`ExamService.SubmitAsync` is implemented; controller wiring tracked in #255). |
+| GET | `/api/modules/{moduleId}/exam` | Returns the module's exam as a learner-safe `ExamDetailResponse` (no `IsCorrect`); `StudentOnly`, `403` when the module is locked for the learner, `404` when the module has no exam. |
+| GET | `/api/exams/{id}` | Returns the learner-safe `ExamDetailResponse` (no `IsCorrect`); `StudentOnly`, `403` when the module is locked for the learner, `404` when the exam is not found. |
+| POST | `/api/exams` | Declared as a parameterless placeholder; throws domain `NotImplementedException`. (`ExamService.CreateAsync` is implemented with nested questions, validation, and 404/409 checks; controller wiring is a separate issue.) |
+| POST | `/api/exams/{id}/submit` | Submits answers via `ExamService.SubmitAsync` (server-side grading, `StudentOnly`); the route id is authoritative over the body's `ExamId`. Returns `200` with `ExamResultResponse`, `403` when the module is locked, `404` when the exam is not found. |
 | GET | `/api/progress/me` | Returns `501 Not Implemented`. |
 | GET | `/api/progress/me/tracks/{trackId}` | Returns `501 Not Implemented`. |
 | POST | `/api/progress/unlock` | Admin-only manual module unlock (`AdminUnlockModuleRequest`); creates the progress row unlocked if missing, unlocks it in place if locked, no-op if already unlocked. Logs the audit event (admin, learner, module ids only). Returns `200` with `ProgressResponse`, `404` when the learner (as a Student) or module is not found. |
 
-There is no registration endpoint or student-facing exam grading in the current API project. Authentication is configured in `Program.cs`; the `StudentOnly` and `AdminOnly` policies are registered, and controllers read the student id from the authenticated claims.
+There is no registration endpoint in the current API project. Authentication is configured in `Program.cs`; the `StudentOnly` and `AdminOnly` policies are registered, and controllers read the student id from the authenticated claims.
 
 ### OpenAPI in development
 

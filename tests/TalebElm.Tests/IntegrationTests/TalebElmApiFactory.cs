@@ -34,6 +34,8 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
     private Guid _lockedLessonId;
     private Guid _draftLessonId;
     private Guid _studentId;
+    private Guid _unlockedExamId;
+    private Guid _lockedExamId;
 
     public TalebElmApiFactory()
     {
@@ -76,6 +78,12 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
 
     /// <summary>A Student enrolled in the published Track.</summary>
     public Guid StudentId => _studentId;
+
+    /// <summary>The exam of <see cref="UnlockedModuleId"/>.</summary>
+    public Guid UnlockedExamId => _unlockedExamId;
+
+    /// <summary>The exam of <see cref="LockedModuleId"/>.</summary>
+    public Guid LockedExamId => _lockedExamId;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -170,6 +178,48 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
         };
         db.Lessons.AddRange(firstLesson, secondLesson, lockedLesson, draftLesson);
 
+        var unlockedExam = new Exam
+        {
+            Module = unlockedModule,
+            Title = "Module 1 exam",
+            PassThreshold = 70,
+            Questions =
+            {
+                new ExamQuestion
+                {
+                    Prompt = "2 + 2?",
+                    Order = 1,
+                    Points = 10,
+                    Options =
+                    {
+                        new ExamOption { Text = "4", IsCorrect = true },
+                        new ExamOption { Text = "5", IsCorrect = false }
+                    }
+                }
+            }
+        };
+        var lockedExam = new Exam
+        {
+            Module = lockedModule,
+            Title = "Module 2 exam",
+            PassThreshold = 70,
+            Questions =
+            {
+                new ExamQuestion
+                {
+                    Prompt = "3 + 3?",
+                    Order = 1,
+                    Points = 10,
+                    Options =
+                    {
+                        new ExamOption { Text = "6", IsCorrect = true },
+                        new ExamOption { Text = "7", IsCorrect = false }
+                    }
+                }
+            }
+        };
+        db.Exams.AddRange(unlockedExam, lockedExam);
+
         var student = new User
         {
             Name = "Student",
@@ -210,6 +260,8 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
         _lockedLessonId = lockedLesson.Id;
         _draftLessonId = draftLesson.Id;
         _studentId = student.Id;
+        _unlockedExamId = unlockedExam.Id;
+        _lockedExamId = lockedExam.Id;
     }
 
     protected override void Dispose(bool disposing)
