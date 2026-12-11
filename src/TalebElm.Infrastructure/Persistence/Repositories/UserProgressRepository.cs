@@ -22,6 +22,15 @@ public class UserProgressRepository(AppDbContext context) : IUserProgressReposit
         return await context.UserProgresses.FirstOrDefaultAsync(up => up.Id == id, ct);
     }
 
+    public async Task<IReadOnlyList<UserProgress>> GetByUserAsync(Guid userId, CancellationToken ct = default)
+    {
+        return await context.UserProgresses
+            .Where(up => up.UserId == userId)
+            .OrderBy(up => up.Module.Order)
+            .AsNoTracking()
+            .ToListAsync(ct);
+    }
+
     public async Task<UserProgress?> GetByUserAndModuleAsync(Guid userId, Guid moduleId, CancellationToken ct = default)
     {
         return await context.UserProgresses.FirstOrDefaultAsync(up => up.UserId == userId && up.ModuleId == moduleId, ct);

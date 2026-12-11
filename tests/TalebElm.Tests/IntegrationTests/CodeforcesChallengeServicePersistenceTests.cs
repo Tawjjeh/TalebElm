@@ -236,8 +236,14 @@ public class CodeforcesChallengeServicePersistenceTests : SqliteTestBase
         public IUserExternalAccountRepository UserExternalAccounts => inner.UserExternalAccounts;
         public IModuleProblemRepository ModuleProblems => inner.ModuleProblems;
         public IUserProblemCompletionRepository UserProblemCompletions => inner.UserProblemCompletions;
+        public IGitHubTaskRepository GitHubTasks => inner.GitHubTasks;
 
         public Task<int> SaveChangesAsync(CancellationToken ct = default)
             => throw new InvalidOperationException("Simulated save failure.");
+
+        // No real transaction: the fake only exists to make SaveChangesAsync
+        // throw, and the action reaches this instance's override.
+        public Task ExecuteInTransactionAsync(Func<CancellationToken, Task> action, CancellationToken ct = default)
+            => action(ct);
     }
 }

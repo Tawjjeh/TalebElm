@@ -1,10 +1,13 @@
+using System.Text.Json;
 using Moq;
 using TalebElm.Application.DTOs;
 using TalebElm.Application.Services.Concrete;
+using TalebElm.Application.Validators;
 using TalebElm.Domain.Entities;
 using TalebElm.Domain.Exceptions;
 using TalebElm.Domain.Interfaces;
 using TalebElm.Infrastructure.Repositories;
+using TalebElm.Application.Services.Abstraction;
 
 namespace TalebElm.Tests.UnitTests;
 
@@ -14,6 +17,7 @@ public class ExamServiceTests
     private readonly Mock<IExamRepository> _exams = new();
     private readonly Mock<IUserProgressRepository> _progresses = new();
     private readonly Mock<IModuleRepository> _modules = new();
+    private readonly Mock<IProgressionService> _progression = new();
     private readonly ExamService _sut;
 
     private readonly Guid _learnerId = Guid.NewGuid();
@@ -55,7 +59,7 @@ public class ExamServiceTests
         _unitOfWork.SetupGet(u => u.UserProgresses).Returns(_progresses.Object);
         _unitOfWork.SetupGet(u => u.Modules).Returns(_modules.Object);
 
-        _sut = new ExamService(_unitOfWork.Object);
+        _sut = new ExamService(_unitOfWork.Object, new CreateExamRequestValidator(), _progression.Object);
     }
 
     [Fact]
@@ -249,6 +253,119 @@ public class ExamServiceTests
     }
     #endregion
 
+    #region CreateAsync_Method_Tests
+
+    private CreateExamRequest ValidCreateRequest(Guid moduleId) => new(
+        moduleId, "Final Exam", 60,
+        new List<CreateExamQuestionRequest>
+        {
+            new("What is 2 + 2?", 1, 10, new List<CreateExamOptionRequest>
+            {
+                new("4", true),
+                new("5", false)
+            })
+        });
+
+    [Fact]
+    public async Task CreateAsync_WhenValid_PersistsExamWithQuestionsAndOptions()
+    {
+        var moduleId = Guid.NewGuid();
+        _modules.Setup(r => r.GetByIdAsync(moduleId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Module { Id = moduleId });
+        _exams.Setup(r => r.GetByModuleIdAsync(moduleId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Exam?)null);
+
+        var result = await _sut.CreateAsync(ValidCreateRequest(moduleId));
+
+        Assert.Equal("Final Exam", result.Title);
+        Assert.Equal(60, result.PassThreshold);
+        Assert.Equal(moduleId, result.ModuleId);
+        Assert.NotEqual(Guid.Empty, result.Id);
+        _exams.Verify(r => r.AddAsync(It.Is<Exam>(e =>
+            e.Title == "Final Exam" && e.ModuleId == moduleId
+            && e.Questions.Count == 1
+            && e.Questions.Single().Prompt == "What is 2 + 2?"
+            && e.Questions.Single().Points == 10
+            && e.Questions.Single().Options.Count == 2
+            && e.Questions.Single().Options.Count(o => o.IsCorrect) == 1),
+            It.IsAny<CancellationToken>()), Times.Once);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenModuleMissing_ThrowsNotFoundException()
+    {
+        var moduleId = Guid.NewGuid();
+        _modules.Setup(r => r.GetByIdAsync(moduleId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Module?)null);
+
+        await Assert.ThrowsAsync<NotFoundException>(() => _sut.CreateAsync(ValidCreateRequest(moduleId)));
+        _exams.Verify(r => r.AddAsync(It.IsAny<Exam>(), It.IsAny<CancellationToken>()), Times.Never);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenModuleAlreadyHasExam_ThrowsConflictException()
+    {
+        var moduleId = Guid.NewGuid();
+        _modules.Setup(r => r.GetByIdAsync(moduleId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Module { Id = moduleId });
+        _exams.Setup(r => r.GetByModuleIdAsync(moduleId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Exam { Id = Guid.NewGuid(), ModuleId = moduleId });
+
+        await Assert.ThrowsAsync<ConflictException>(() => _sut.CreateAsync(ValidCreateRequest(moduleId)));
+        _exams.Verify(r => r.AddAsync(It.IsAny<Exam>(), It.IsAny<CancellationToken>()), Times.Never);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task CreateAsync_WhenCorrectOptionCountIsNotOne_ThrowsFluentValidationException(int correctCount)
+    {
+        var moduleId = Guid.NewGuid();
+        var options = Enumerable.Range(0, 2)
+            .Select(i => new CreateExamOptionRequest($"Option {i}", i < correctCount))
+            .ToList();
+        var request = new CreateExamRequest(moduleId, "Final Exam", 60,
+            new List<CreateExamQuestionRequest> { new("Q", 1, 10, options) });
+
+        await Assert.ThrowsAsync<FluentValidation.ValidationException>(() => _sut.CreateAsync(request));
+        _exams.Verify(r => r.AddAsync(It.IsAny<Exam>(), It.IsAny<CancellationToken>()), Times.Never);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ReturnsLearnerSafeResponseWithoutIsCorrect()
+    {
+        var moduleId = Guid.NewGuid();
+        _modules.Setup(r => r.GetByIdAsync(moduleId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Module { Id = moduleId });
+        _exams.Setup(r => r.GetByModuleIdAsync(moduleId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Exam?)null);
+
+        var result = await _sut.CreateAsync(ValidCreateRequest(moduleId));
+
+        var json = JsonSerializer.Serialize(result);
+        Assert.DoesNotContain("IsCorrect", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ForwardsCancellationToken()
+    {
+        using var cts = new CancellationTokenSource();
+        var moduleId = Guid.NewGuid();
+        _modules.Setup(r => r.GetByIdAsync(moduleId, cts.Token)).ReturnsAsync(new Module { Id = moduleId });
+        _exams.Setup(r => r.GetByModuleIdAsync(moduleId, cts.Token)).ReturnsAsync((Exam?)null);
+
+        var result = await _sut.CreateAsync(ValidCreateRequest(moduleId), cts.Token);
+
+        Assert.Equal(moduleId, result.ModuleId);
+        _modules.Verify(r => r.GetByIdAsync(moduleId, cts.Token), Times.Once);
+        _exams.Verify(r => r.GetByModuleIdAsync(moduleId, cts.Token), Times.Once);
+    }
+    #endregion
+
     #region SubmtiAsync_Method_Tests
 
     #region Helper_Methods
@@ -391,223 +508,77 @@ public class ExamServiceTests
     }
     #endregion
 
-    #region Unlock_next_module
-
-    #region Helper_Methods
-    // The next module exists, and the learner's row for it is `existingRow` (null = no row yet).
-    private void ArrangeNextModule(UserProgress? existingRow)
-    {
-        _modules.Setup(r => r.GetNextModuleAsync(_module.TrackId, _module.Order, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(_nextModule);
-        _progresses.Setup(r => r.GetByUserAndModuleAsync(_learnerId, _nextModule.Id, It.IsAny<CancellationToken>()))
-                   .ReturnsAsync(existingRow);
-    }
-
-    private UserProgress NewLockedRow(Guid userId) =>
-        new() { UserId = userId, ModuleId = _nextModule.Id, IsUnlocked = false };
-
-    private void ArrangeRequiredProblemsDone() => _progress.CompletedRequiredProblems = true;
-    #endregion
+    #region Unlock_next_module (delegated to IProgressionService)
 
     [Fact]
-    public async Task Submit_PassAndRequiredProblemsDone_UnlocksNextModule()
+    public async Task Submit_Pass_AsksTheProgressionServiceOnceAndSavesOnce()
     {
-        ArrangeRequiredProblemsDone();
-        var next = NewLockedRow(_learnerId);
-        ArrangeNextModule(next);
-
-        await Submit(Answers(true, true, true));
-
-        Assert.True(next.IsUnlocked);
-        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once); // score + unlock in ONE save
-    }
-
-    [Fact]
-    public async Task Submit_PassButRequiredProblemsNotDone_DoesNotUnlock()
-    {
-        // CompletedRequiredProblems stays false
-        var next = NewLockedRow(_learnerId);
-        ArrangeNextModule(next);
-
-        await Submit(Answers(true, true, true));
-
-        Assert.False(next.IsUnlocked);
-        _modules.Verify(r => r.GetNextModuleAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task Submit_FailWithRequiredProblemsDone_DoesNotUnlock()
-    {
-        ArrangeRequiredProblemsDone();
-        var next = NewLockedRow(_learnerId);
-        ArrangeNextModule(next);
-
-        await Submit(Answers(false, false, false));
-
-        Assert.False(next.IsUnlocked);
-    }
-
-    [Fact]
-    public async Task Submit_PassAndNextProgressRowMissing_CreatesUnlockedRow()
-    {
-        ArrangeRequiredProblemsDone();
-        ArrangeNextModule(existingRow: null);
-
-        await Submit(Answers(true, true, true));
-
-        _progresses.Verify(r => r.AddAsync(
-            It.Is<UserProgress>(p => p.UserId == _learnerId && p.ModuleId == _nextModule.Id && p.IsUnlocked),
-            It.IsAny<CancellationToken>()), Times.Once); // check the real "add" method name
-    }
-
-    [Fact]
-    public async Task Submit_PassTwice_DoesNotCreateDuplicateRows()
-    {
-        ArrangeRequiredProblemsDone();
-        var rows = new List<UserProgress>(); // fake table: starts empty, AddAsync fills it
-        _modules.Setup(r => r.GetNextModuleAsync(_module.TrackId, _module.Order, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(_nextModule);
-        _progresses.Setup(r => r.GetByUserAndModuleAsync(_learnerId, _nextModule.Id, It.IsAny<CancellationToken>()))
-                   .ReturnsAsync(() => rows.FirstOrDefault());
-        _progresses.Setup(r => r.AddAsync(It.IsAny<UserProgress>(), It.IsAny<CancellationToken>()))
-                   .Callback<UserProgress, CancellationToken>((p, _) => rows.Add(p));
-
-        await Submit(Answers(true, true, true));
-        await Submit(Answers(true, true, true));
-
-        var row = Assert.Single(rows);   // exactly one row after two passes
-        Assert.True(row.IsUnlocked);
-    }
-
-    [Fact]
-    public async Task Submit_PassOnFinalModule_DoesNotThrowAndCreatesNothing()
-    {
-        ArrangeRequiredProblemsDone();
-        _modules.Setup(r => r.GetNextModuleAsync(_module.TrackId, _module.Order, It.IsAny<CancellationToken>()))
-                .ReturnsAsync((Module?)null); // no successor
-
         var result = await Submit(Answers(true, true, true));
 
         Assert.True(result.Passed);
-        _progresses.Verify(r => r.AddAsync(It.IsAny<UserProgress>(), It.IsAny<CancellationToken>()), Times.Never);
-        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once); // score still saved
+        _progression.Verify(p => p.TryUnlockNextModuleAsync(
+            _learnerId, _module.Id, It.IsAny<CancellationToken>()), Times.Once);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public async Task Submit_PassByOneLearner_DoesNotTouchOtherLearners()
+    public async Task Submit_Pass_UnlockCheckRunsBeforeTheSingleSave()
     {
-        ArrangeRequiredProblemsDone();
-        var next = NewLockedRow(_learnerId);
-        ArrangeNextModule(next);
-        var other = NewLockedRow(Guid.NewGuid()); // another learner's row for the same next module
+        // The check can raise CompletedRequiredProblems even when it unlocks nothing,
+        // so it must run before the save or that change would be lost.
+        var calls = new List<string>();
+        _progression.Setup(p => p.TryUnlockNextModuleAsync(
+                It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Callback(() => calls.Add("unlock"))
+            .ReturnsAsync(false);
+        _unitOfWork.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => calls.Add("save"))
+            .ReturnsAsync(1);
 
         await Submit(Answers(true, true, true));
 
-        Assert.True(next.IsUnlocked);
-        Assert.False(other.IsUnlocked);
-        // The service only ever asks for this learner's rows
-        _progresses.Verify(r => r.GetByUserAndModuleAsync(
-            It.Is<Guid>(id => id != _learnerId), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.Equal(new[] { "unlock", "save" }, calls);
     }
 
     [Fact]
-    public async Task Submit_ForwardsCancellationToken()
+    public async Task Submit_Fail_DoesNotAskTheProgressionServiceButStillSavesTheScore()
     {
-        ArrangeRequiredProblemsDone();
-        ArrangeNextModule(NewLockedRow(_learnerId));
-        using var cts = new CancellationTokenSource();
-        var request = new SubmitExamAnswersRequest(_exam.Id, Answers(true, true, true));
-
-        await _sut.SubmitAsync(_learnerId, request, cts.Token);
-
-        _exams.Verify(r => r.GetWithQuestionsAsync(_exam.Id, cts.Token), Times.Once);
-        _modules.Verify(r => r.GetNextModuleAsync(_module.TrackId, _module.Order, cts.Token), Times.Once);
-        _unitOfWork.Verify(u => u.SaveChangesAsync(cts.Token), Times.Once);
-    }
-
-    [Fact]
-    public async Task Submit_FailWithRequiredProblemsDone_CreatesNoNextProgressRow()
-    {
-        ArrangeRequiredProblemsDone();
-        ArrangeNextModule(existingRow: null);
-
         var result = await Submit(Answers(false, false, false));
 
         Assert.False(result.Passed);
-        _progresses.Verify(r => r.AddAsync(It.IsAny<UserProgress>(), It.IsAny<CancellationToken>()), Times.Never);
-        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once); // score still saved
+        _progression.Verify(p => p.TryUnlockNextModuleAsync(
+            It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    // The reviewer's retake gap: learner already passed, then fails a retake.
     [Fact]
-    public async Task Submit_FailThenPassRetry_UnlocksNextModule()
-    {
-        ArrangeRequiredProblemsDone();
-        var rows = new List<UserProgress>(); // fake table: starts empty, AddAsync fills it
-        _modules.Setup(r => r.GetNextModuleAsync(_module.TrackId, _module.Order, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(_nextModule);
-        _progresses.Setup(r => r.GetByUserAndModuleAsync(_learnerId, _nextModule.Id, It.IsAny<CancellationToken>()))
-                   .ReturnsAsync(() => rows.FirstOrDefault());
-        _progresses.Setup(r => r.AddAsync(It.IsAny<UserProgress>(), It.IsAny<CancellationToken>()))
-                   .Callback<UserProgress, CancellationToken>((p, _) => rows.Add(p));
-
-        var failed = await Submit(Answers(false, false, false));
-
-        Assert.False(failed.Passed);
-        Assert.Empty(rows);                 // nothing created or unlocked by the failure
-
-        var passed = await Submit(Answers(true, true, true));
-
-        Assert.True(passed.Passed);
-        var row = Assert.Single(rows);      // the retry creates exactly one unlocked row
-        Assert.True(row.IsUnlocked);
-        Assert.True(_progress.PassedExam);
-    }
-
-    [Fact]
-    public async Task Submit_FailByOneLearner_DoesNotTouchOtherLearners()
-    {
-        ArrangeRequiredProblemsDone();
-        var next = NewLockedRow(_learnerId);
-        ArrangeNextModule(next);
-        var other = NewLockedRow(Guid.NewGuid());
-
-        await Submit(Answers(false, false, false));
-
-        Assert.False(next.IsUnlocked);
-        Assert.False(other.IsUnlocked);
-        _progresses.Verify(r => r.GetByUserAndModuleAsync(
-            It.Is<Guid>(id => id != _learnerId), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
-        _progresses.Verify(r => r.AddAsync(It.IsAny<UserProgress>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    // The reviewer's retake gap. Learner already passed, then fails a retake.
-    [Fact]
-    public async Task Submit_FailRetryAfterPass_KeepsPassAndCreatesNoNextRow()
+    public async Task Submit_FailRetryAfterPass_KeepsPassAndDoesNotAskTheProgressionService()
     {
         _progress.PassedExam = true;
-        ArrangeRequiredProblemsDone();
-        ArrangeNextModule(existingRow: null);
 
         var result = await Submit(Answers(false, false, false));
 
         Assert.False(result.Passed);
         Assert.Equal(0, _progress.Score);
         Assert.True(_progress.PassedExam);   // sticky pass, Decision 4
-        _progresses.Verify(r => r.AddAsync(It.IsAny<UserProgress>(), It.IsAny<CancellationToken>()), Times.Never);
+        _progression.Verify(p => p.TryUnlockNextModuleAsync(
+            It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task Submit_FailRetryAfterPass_KeepsLockedNextModuleLocked()
+    public async Task Submit_ForwardsCancellationToken()
     {
-        _progress.PassedExam = true;
-        ArrangeRequiredProblemsDone();
-        var next = NewLockedRow(_learnerId);
-        ArrangeNextModule(next);
+        using var cts = new CancellationTokenSource();
+        var request = new SubmitExamAnswersRequest(_exam.Id, Answers(true, true, true));
 
-        await Submit(Answers(false, false, false));
+        await _sut.SubmitAsync(_learnerId, request, cts.Token);
 
-        Assert.False(next.IsUnlocked);
+        _exams.Verify(r => r.GetWithQuestionsAsync(_exam.Id, cts.Token), Times.Once);
+        _progression.Verify(p => p.TryUnlockNextModuleAsync(_learnerId, _module.Id, cts.Token), Times.Once);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(cts.Token), Times.Once);
     }
+
     #endregion
 
     #endregion

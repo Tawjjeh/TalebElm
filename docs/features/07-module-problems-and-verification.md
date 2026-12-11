@@ -1,6 +1,6 @@
 # Feature Specification: Module Practice Problems & External Verification
 
-> **Status discipline:** The `ModuleProblem`, `UserExternalAccount`, and `UserProblemCompletion` entities, their EF Core configurations/migrations, `IUserExternalAccountRepository`, `ICodeforcesChallengeService` (challenge generation only), and `ExternalAccountResponse` are **Implemented**; the `ICodeforcesClient` contract exists without an implementation. Handle verification, solve verification, `UserProblemCompletion` writes, and endpoints remain **Target** (Phase 3).
+> **Status discipline:** The `ModuleProblem`, `UserExternalAccount`, and `UserProblemCompletion` entities, their EF Core configurations/migrations, `IUserExternalAccountRepository`, `ICodeforcesChallengeService` (challenge generation only), `ExternalAccountResponse`, and the `ICodeforcesClient` contract with its Infrastructure HTTP implementation are **Implemented**. Handle verification, solve verification, `UserProblemCompletion` writes, and endpoints remain **Target** (Phase 3).
 > Adheres strictly to the **Zero Manual Gating** principle: all verification is executed automatically by the server.
 > External API rules are marked **"Verify against official docs (codeforces.com/apiHelp)"**.
 
@@ -44,24 +44,28 @@ Stores a learner's linked profile on an external platform and tracks its ownersh
 | `TokenExpiresAtUtc` | `DateTime?` | Yes | 15 minutes from generation. | Implemented |
 | `VerifiedAtUtc` | `DateTime?` | Yes | Timestamp when ownership was successfully verified. | Implemented |
 
-### 2.2 Entity: ModuleProblem (Target)
+### 2.2 Entity: ModuleProblem (Implemented)
 
 Defines an assigned practice problem associated with a Module.
 
 | Field | Type | Nullable | Constraints / Notes | Status |
 |---|---|---|---|---|
-| `Id` | `Guid` | No | PK, inherited from `BaseEntity` | Target |
-| `CreatedAt` | `DateTimeOffset` | No | Inherited from `BaseEntity`, UTC | Target |
-| `ModuleId` | `Guid` | No | Required FK to `Module.Id`. Delete behavior: `Restrict`. | Target |
-| `Kind` | `ProblemKind` | No | Enum: `CodeforcesProblem = 1`, `GitHubTask = 2`. | Target |
-| `ExternalId` | `string` | No | Problem identifier (e.g., `4A`, `158B` on Codeforces; task slug for GitHub). Max length **100**. | Target |
-| `Title` | `string` | No | Display title (e.g., "Watermelon - Basic Conditionals"). Max length **200**. | Target |
-| `Url` | `string` | No | Direct absolute URL to the problem or task. Max length **500**. | Target |
-| `Order` | `int` | No | Display order within Module (1, 2, 3...). `UNIQUE(ModuleId, Order)`. | Target |
-| `IsRequired` | `bool` | No | If `true`, must be completed to unlock the next module. If `false`, optional bonus. Default `true`. | Target |
-| `DifficultyRating` | `int?` | Yes | Cached Codeforces rating (e.g., 800, 1000). Soft validation warning if Module 1 problem has rating > 800. | Target |
+| `Id` | `Guid` | No | PK, inherited from `BaseEntity` | Implemented |
+| `CreatedAt` | `DateTimeOffset` | No | Inherited from `BaseEntity`, UTC | Implemented |
+| `ModuleId` | `Guid` | No | Required FK to `Module.Id`. Delete behavior: `Restrict`. | Implemented |
+| `Kind` | `ProblemKind` | No | Enum: `CodeforcesProblem = 1`, `GitHubTask = 2`. | Implemented |
+| `ExternalIdentifier` | `string` | No | Problem identifier (e.g., `4A`, `158B` on Codeforces; task slug for GitHub). Max length **100**. | Implemented |
+| `Title` | `string` | No | Display title (e.g., "Watermelon - Basic Conditionals"). Max length **150**. | Implemented |
+| `GitHubTaskId` | `Guid?` | Yes | Required for `GitHubTask` problems and forbidden for `CodeforcesProblem`; `Restrict` FK. | Implemented |
+| `Order` | `int` | No | Display order within Module (1, 2, 3...). `UNIQUE(ModuleId, Order)`. | Implemented |
+| `IsRequired` | `bool` | No | If `true`, must be completed to unlock the next module. If `false`, optional bonus. Default `true`. | Implemented |
+| `Rating` | `int?` | Yes | Cached Codeforces rating (e.g., 800, 1000). Soft validation warning if Module 1 problem has rating > 800. | Implemented |
 
-### 2.3 Entity: UserProblemCompletion (Unified Model) (Target)
+> **Target (Decision 42):** authoring validates `GitHubTaskId` by existence through `IUnitOfWork.GitHubTasks.GetByIdAsync` and does not consult `GitHubTask.IsActive`. Retirement is expressed through `TaskVersionStatus` (Decision 35).
+
+### 2.3 Entity: UserProblemCompletion (Unified Model)
+
+The database requires matching `UserProgress(UserId, ModuleId)`. `ModuleId` is derived from the assigned `ModuleProblem`. Previously accepted Codeforces submissions remain eligible when verification records a completion after Module progress exists.
 
 Records that a learner has verified completion of a specific `ModuleProblem`.
 

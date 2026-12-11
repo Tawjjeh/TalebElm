@@ -1,6 +1,6 @@
 # Feature Specification: Public Resource Hub
 
-> **Status discipline:** Domain entities (`Technology`, `Resource`), their EF Core configurations/migrations, the `ITechnologyRepository` / `IResourceRepository` implementations, and `IResourceHubReadService` are **Implemented**. Hub admin services, the link-health checker, the shared `LessonResource` migration, and API endpoints remain **Target** (Milestone M4).
+> **Status discipline:** Domain entities (`Technology`, `Resource`), their EF Core configurations/migrations, the `ITechnologyRepository` / `IResourceRepository` implementations, `IResourceHubReadService`, the link-health checker, and the two-step `LessonResource` migration are **Implemented**. Hub admin services and API endpoints remain **Target** (Milestone M4).
 
 ---
 
@@ -61,22 +61,22 @@ Represents a specific curated learning source attached to a topic node or cited 
 | `LastCheckedAt` | `DateTimeOffset?` | Yes | Timestamp of last link-health check. | Target |
 | `CreatedByUserId` | `Guid?` | Yes | Optional FK to `User.Id` (who authored/submitted it). Null for seeds. Delete behavior: `SetNull`. | Target |
 
-### 2.3 Join Entity: LessonResource (Updated to Join Table) (Target)
+### 2.3 Join Entity: LessonResource (Updated to Join Table) (Implemented)
 
-The existing `LessonResource` entity (`src/TalebElm.Domain/Entities/LessonResource.cs`, `Implemented`) currently holds resource fields directly. In Phase 4, it transitions to a join entity connecting `Lesson` to `Resource`:
+The existing `LessonResource` entity (`src/TalebElm.Domain/Entities/LessonResource.cs`, `Implemented`) is now a join entity connecting `Lesson` to `Resource`:
 
 | Field | Type | Nullable | Constraints / Notes | Status |
 |---|---|---|---|---|
 | `Id` | `Guid` | No | PK, inherited from `BaseEntity` | Implemented |
 | `CreatedAt` | `DateTimeOffset` | No | Inherited from `BaseEntity`, UTC | Implemented |
 | `LessonId` | `Guid` | No | Required FK to `Lesson.Id`. Delete behavior: `Restrict`. | Implemented |
-| `ResourceId` | `Guid` | No | Required FK to `Resource.Id`. Delete behavior: `Restrict`. | Target (Step 1) |
+| `ResourceId` | `Guid` | No | Required FK to `Resource.Id`. Delete behavior: `Restrict`. | Implemented (Step 2) |
 | `Order` | `int` | No | Sequence of this reference inside the lesson. `UNIQUE(LessonId, Order)`. | Implemented |
-| `Note` | `string?` | Yes | Optional lesson-specific guidance (e.g., "Read Chapter 4 only"). Max length **300**. | Target |
+| `Note` | `string?` | Yes | Optional lesson-specific guidance (e.g., "Read Chapter 4 only"). Max length **300**. | Implemented |
 
 #### Two-Step Non-Destructive Migration Plan
-1. **Step 1 (Add Resource & Backfill):** Create `Resource` table. Add nullable `ResourceId` to `LessonResource`. Backfill a `Resource` row for every existing `LessonResource` row, setting `LessonResource.ResourceId = Resource.Id`.
-2. **Step 2 (Drop Redundant Columns):** In a later release after verifying production data, make `ResourceId` required (`NOT NULL`) and drop `Title`, `Kind`, `Url`, `Citation` columns from `LessonResource`.
+1. **Step 1 (Add Resource & Backfill):** Create `Resource` table. Add nullable `ResourceId` to `LessonResource`. Backfill a `Resource` row for every existing `LessonResource` row, setting `LessonResource.ResourceId = Resource.Id`. Implemented in `20261119105200_AddResourceIdFKToLessonResourceAndBackfillExistingRows`.
+2. **Step 2 (Drop Redundant Columns):** In a later release after verifying production data, make `ResourceId` required (`NOT NULL`) and drop `Title`, `Kind`, `Url`, `Citation` columns from `LessonResource`. Implemented in `20261203162041_DropRedundantColumnsAndAddOptionalNoteColumn`.
 
 ---
 

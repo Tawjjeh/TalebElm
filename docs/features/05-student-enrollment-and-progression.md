@@ -13,11 +13,12 @@ A signed-in learner chooses a Track and enrolls once. Enrollment opens the first
 | UserProgress | CreatedAt | DateTimeOffset | No | Inherited UTC timestamp |
 | UserProgress | UserId | Guid | No | Learner id; unique with ModuleId |
 | UserProgress | ModuleId | Guid | No | Module id; unique with UserId |
+| UserProgress | TrackId | Guid | No | Derived from the Module's Track |
 | UserProgress | IsUnlocked | bool | No | Whether the learner may open this Module; sticky — never auto re-locked once `true` |
 | UserProgress | PassedExam | bool | No | Whether this learner passed the Module exam; sticky — never reset by a later failed retake |
 | UserProgress | Score | int | No | Latest attempt score on the `0–100` scale (latest-wins) |
 
-The EF configuration enforces a unique index on `(UserId, ModuleId)` (exactly one row per learner + Module), `Restrict` delete behavior on both FKs, and plain-CLR navigation properties (`UserProgress.User`, `UserProgress.Module`).
+The EF configuration enforces a unique index on `(UserId, ModuleId)` (exactly one row per learner + Module) and `Restrict` delete behavior. Composite foreign keys match `(ModuleId, TrackId)` to the Module and `(UserId, TrackId)` to the learner's enrollment.
 
 ### Current Entity: TrackEnrollment (Persistence Implemented)
 
@@ -44,14 +45,14 @@ The unique index on `(UserId, TrackId)` is implemented. Payment and attendance a
 - Reject enrollment in a Track with no Modules without creating partial records.
 - Reject duplicate enrollment with `409 Conflict`; there is no un-enroll in the MVP.
 - Modules without an Exam never set `PassedExam`; they progress only via the explicit unlock rule.
-- New Modules added after enrollment start locked; inserting in the middle shifts sibling `Order` values in one transaction. Reordering a `Published` Track after learners start requires product approval.
+- New Modules added after enrollment start locked; inserting in the middle shifts sibling `Order` values in one transaction (`SiblingOrdering`, Feature 02). Reordering a `Published` Track after learners start requires product approval.
 - Deletes use `Restrict` (see `DATABASE_ERD.md` §5.4): blocked deletes return `409`; learner history is never cascaded.
 
 ## 3. Application Contracts
 
 ### Current DTO
 
-`ProgressResponse(Guid ModuleId, bool IsUnlocked, bool PassedExam, int Score, int RequiredProblemsTotal = 0, int RequiredProblemsCompleted = 0)`.
+`ProgressResponse(Guid ModuleId, bool IsUnlocked, bool PassedExam, int Score, int RequiredProblemsTotal, int RequiredProblemsCompleted)`.
 
 ### Proposed DTOs and Services
 
@@ -80,4 +81,4 @@ Authentication is wired with JWT bearer, so current-user routes resolve the lear
 - Test first-Module unlock, duplicate enrollment, empty Track rejection, pass/fail/retry, final Module, and isolation between two Users.
 
 ## Decision 32 update
-`UserProgress` stores sticky `CompletedRequiredProblems` (default false) as a Target field, with migration in Phase 3. `examGate = !hasExam || PassedExam`; `problemGate = !hasReq || CompletedRequiredProblems`. The next Module unlocks only when `(hasExam || hasReq)` and both gates and a next Module exist. A Module with neither uses Admin manual unlock. The unlock check runs after both events inside one UnitOfWork transaction. `ProgressResponse` also exposes `RequiredProblemsTotal` and `RequiredProblemsCompleted`. Both counts are **Target**: they default to `0` until #413 computes them, so clients must not use `Completed == Total` as a gate; the gate remains the stored sticky `UserProgress.CompletedRequiredProblems` flag.
+`UserProgress` stores sticky `CompletedRequiredProblems` (default false; Implemented). `IProgressionService.TryUnlockNextModuleAsync` (Implemented) raises the flag when every required problem has a completion row, applies the dual gate, and is called after exam submission. The problem-verification caller is still Target, so no problem completions are recorded yet. `examGate = !hasExam || PassedExam`; `problemGate = !hasReq || CompletedRequiredProblems`. The next Module unlocks only when `(hasExam || hasReq)` and both gates and a next Module exist. A Module with neither uses Admin manual unlock. The unlock check runs after both events inside one UnitOfWork transaction. `ProgressResponse` also exposes `RequiredProblemsTotal` and `RequiredProblemsCompleted`, both computed when the response is built (#413). They are informational: clients must not use `Completed == Total` as a gate; the gate remains the stored sticky `UserProgress.CompletedRequiredProblems` flag.

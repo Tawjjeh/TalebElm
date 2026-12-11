@@ -49,7 +49,7 @@ public class UserProblemCompletionRepositoryTests : SqliteTestBase
         return (first, second);
     }
 
-    private async Task<ModuleProblem> AddProblemAsync(Guid moduleId, int order)
+    private async Task<ModuleProblem> AddProblemAsync(Guid moduleId, int order, bool isRequired = true)
     {
         var problem = new ModuleProblem
         {
@@ -59,7 +59,7 @@ public class UserProblemCompletionRepositoryTests : SqliteTestBase
             Kind = ProblemKind.CodeforcesProblem,
             ExternalIdentifier = $"{order}",
             Order = order,
-            IsRequired = true
+            IsRequired = isRequired
         };
 
         DbContext.Set<ModuleProblem>().Add(problem);
@@ -67,8 +67,35 @@ public class UserProblemCompletionRepositoryTests : SqliteTestBase
         return problem;
     }
 
-    private static UserProblemCompletion NewCompletion(Guid userId, Guid moduleProblemId)
-        => new(userId, moduleProblemId, DateTime.UtcNow);
+    private static UserProblemCompletion NewCompletion(Guid userId, ModuleProblem problem)
+        => new(userId, problem, DateTime.UtcNow);
+
+    private async Task EnsureProgressAsync(User user, params Module[] modules)
+    {
+        var enrolled = new HashSet<Guid>();
+        foreach (var module in modules)
+        {
+            if (enrolled.Add(module.TrackId))
+            {
+                DbContext.TrackEnrollments.Add(new TrackEnrollment
+                {
+                    UserId = user.Id,
+                    TrackId = module.TrackId,
+                    EnrolledAt = DateTimeOffset.UtcNow
+                });
+            }
+
+            DbContext.UserProgresses.Add(new UserProgress
+            {
+                UserId = user.Id,
+                ModuleId = module.Id,
+                TrackId = module.TrackId,
+                IsUnlocked = true
+            });
+        }
+
+        await SaveChangesAsync();
+    }
 
     [Fact]
     public async Task GetByUserAndProblemAsync_ReturnsMatchingCompletion()
@@ -76,7 +103,8 @@ public class UserProblemCompletionRepositoryTests : SqliteTestBase
         var user = await CreateUserAsync("first@test.com");
         var (module, _) = await CreateModulesAsync();
         var problem = await AddProblemAsync(module.Id, 1);
-        var completion = NewCompletion(user.Id, problem.Id);
+        await EnsureProgressAsync(user, module);
+        var completion = NewCompletion(user.Id, problem);
 
         DbContext.UserProblemCompletions.Add(completion);
         await SaveChangesAsync();
@@ -111,12 +139,14 @@ public class UserProblemCompletionRepositoryTests : SqliteTestBase
         var firstProblem = await AddProblemAsync(module.Id, 1);
         var secondProblem = await AddProblemAsync(module.Id, 2);
         var otherModuleProblem = await AddProblemAsync(otherModule.Id, 1);
+        await EnsureProgressAsync(firstUser, module, otherModule);
+        await EnsureProgressAsync(secondUser, module);
 
         DbContext.UserProblemCompletions.AddRange(
-            NewCompletion(firstUser.Id, firstProblem.Id),
-            NewCompletion(firstUser.Id, secondProblem.Id),
-            NewCompletion(firstUser.Id, otherModuleProblem.Id),
-            NewCompletion(secondUser.Id, firstProblem.Id));
+            NewCompletion(firstUser.Id, firstProblem),
+            NewCompletion(firstUser.Id, secondProblem),
+            NewCompletion(firstUser.Id, otherModuleProblem),
+            NewCompletion(secondUser.Id, firstProblem));
         await SaveChangesAsync();
         ClearTracker();
 
@@ -144,16 +174,57 @@ public class UserProblemCompletionRepositoryTests : SqliteTestBase
         var user = await CreateUserAsync("sixth@test.com");
         var (module, _) = await CreateModulesAsync();
         var problem = await AddProblemAsync(module.Id, 1);
+        await EnsureProgressAsync(user, module);
 
-        await _repository.AddAsync(NewCompletion(user.Id, problem.Id));
+        await _repository.AddAsync(NewCompletion(user.Id, problem));
         await SaveChangesAsync();
 
-        await _repository.AddAsync(NewCompletion(user.Id, problem.Id));
+        await _repository.AddAsync(NewCompletion(user.Id, problem));
         await Assert.ThrowsAsync<DbUpdateException>(SaveChangesAsync);
         ClearTracker();
 
         var count = await _repository.CountForUserInModuleAsync(user.Id, module.Id);
 
         Assert.Equal(1, count);
+    }
+
+    [Fact]
+    public async Task CountRequiredCompletedAsync_IgnoresOptionalProblemsAndOtherUsers()
+    {
+        var user = await CreateUserAsync("seventh@test.com");
+        var otherUser = await CreateUserAsync("eighth@test.com");
+        var (module, otherModule) = await CreateModulesAsync();
+        var required1 = await AddProblemAsync(module.Id, 1);
+        var required2 = await AddProblemAsync(module.Id, 2);
+        var optional = await AddProblemAsync(module.Id, 3, isRequired: false);
+        var otherModuleRequired = await AddProblemAsync(otherModule.Id, 1);
+        await EnsureProgressAsync(user, module, otherModule);
+        await EnsureProgressAsync(otherUser, module);
+
+        DbContext.UserProblemCompletions.AddRange(
+            NewCompletion(user.Id, required1),
+            NewCompletion(user.Id, optional),
+            NewCompletion(user.Id, otherModuleRequired),
+            NewCompletion(otherUser.Id, required1),
+            NewCompletion(otherUser.Id, required2));
+        await SaveChangesAsync();
+        ClearTracker();
+
+        var count = await _repository.CountRequiredCompletedAsync(user.Id, module.Id);
+
+        // Only required1 counts: the optional problem, the other Module and the other user are ignored.
+        Assert.Equal(1, count);
+    }
+
+    [Fact]
+    public async Task CountRequiredCompletedAsync_WhenNoCompletionsExist_ReturnsZero()
+    {
+        var user = await CreateUserAsync("ninth@test.com");
+        var (module, _) = await CreateModulesAsync();
+        await AddProblemAsync(module.Id, 1);
+
+        var count = await _repository.CountRequiredCompletedAsync(user.Id, module.Id);
+
+        Assert.Equal(0, count);
     }
 }

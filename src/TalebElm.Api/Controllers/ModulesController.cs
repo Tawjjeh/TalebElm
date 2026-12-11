@@ -3,16 +3,25 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TalebElm.Application.DTOs;
 using TalebElm.Application.Services.Abstraction;
-using NotImplementedException = TalebElm.Domain.Exceptions.NotImplementedException;
 
 namespace TalebElm.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class ModulesController(IExamService examService) : ControllerBase
+public class ModulesController(ILessonService lessonService, IExamService examService) : ControllerBase
 {
-    [HttpGet]
-    public IActionResult Get() => throw new NotImplementedException("Listing modules is not implemented yet.");
+    [HttpGet("{moduleId:guid}/lessons")]
+    [Authorize(Policy = "StudentOnly")]
+    [ProducesResponseType(typeof(IReadOnlyList<LessonResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetModuleLessonsAsync(Guid moduleId)
+    {
+        var lessons = await lessonService.GetByModuleAsync(moduleId, HttpContext.RequestAborted);
+
+        return Ok(lessons);
+    }
 
     /// <summary>
     /// Retrieves the learner-safe view of a module's exam.

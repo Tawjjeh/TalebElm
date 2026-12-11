@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using TalebElm.Application.DTOs;
 using TalebElm.Application.Services.Concrete;
+using TalebElm.Application.Validators;
 using TalebElm.Domain.Entities;
 using TalebElm.Infrastructure.Persistence;
 using TalebElm.Infrastructure.Repositories;
@@ -92,6 +93,7 @@ public sealed class ExamServiceRetakeIntegrationTests : IAsyncLifetime
             {
                 UserId = _userId,
                 ModuleId = _module2Id,
+                TrackId = _trackId,
                 IsUnlocked = true,
                 CompletedRequiredProblems = true
             });
@@ -119,7 +121,8 @@ public sealed class ExamServiceRetakeIntegrationTests : IAsyncLifetime
     private async Task<ExamResultResponse> SubmitAsync(Guid examId, List<SubmittedAnswer> answers)
     {
         await using var ctx = new AppDbContext(_options);
-        var service = new ExamService(new UnitOfWork(ctx));
+        var unitOfWork = new UnitOfWork(ctx);
+        var service = new ExamService(unitOfWork, new CreateExamRequestValidator(), new ProgressionService(unitOfWork));
         return await service.SubmitAsync(_userId, new SubmitExamAnswersRequest(examId, answers));
     }
 
@@ -151,6 +154,13 @@ public sealed class ExamServiceRetakeIntegrationTests : IAsyncLifetime
             Description = "Integration test track"
         });
 
+        ctx.TrackEnrollments.Add(new TrackEnrollment
+        {
+            UserId = _userId,
+            TrackId = _trackId,
+            EnrolledAt = DateTimeOffset.UtcNow
+        });
+
         ctx.Modules.AddRange(
             new Module { Id = _module1Id, TrackId = _trackId, Order = 1, Title = "Module 1" },
             new Module { Id = _module2Id, TrackId = _trackId, Order = 2, Title = "Module 2" });
@@ -163,6 +173,7 @@ public sealed class ExamServiceRetakeIntegrationTests : IAsyncLifetime
         {
             UserId = _userId,
             ModuleId = _module1Id,
+            TrackId = _trackId,
             IsUnlocked = true,
             CompletedRequiredProblems = true
         });
