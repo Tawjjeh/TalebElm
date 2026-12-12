@@ -1,5 +1,6 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
+using TalebElm.Application.Options;
 using TalebElm.Application.Services.Abstraction;
 using TalebElm.Application.Services.Concrete;
 using TalebElm.Application.Validators;
@@ -12,6 +13,8 @@ public static class DependencyInjection
     {
         // Stateless and thread-safe: a single shared instance is enough.
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
+        services.AddOptions<GitHubOAuthOptions>();
+        services.AddSingleton<IGitHubOAuthStateStore, GitHubOAuthStateStore>();
 
         services.AddValidatorsFromAssemblyContaining<CreateTrackRequestValidator>();
 
@@ -25,6 +28,7 @@ public static class DependencyInjection
         services.AddScoped<IResourceHubReadService, ResourceHubReadService>();
         services.AddScoped<IResourceLinkHealthSweepService, ResourceLinkHealthSweepService>();
         services.AddScoped<ICodeforcesChallengeService, CodeforcesChallengeService>();
+        services.AddScoped<IGitHubOAuthService, GitHubOAuthService>();
         services.AddScoped<IProgressionService, ProgressionService>();
 
         return services;
