@@ -7,7 +7,7 @@ This page separates routes currently declared in `TalebElm.Api` from the routes 
 | HTTP | Route | Current behavior |
 |---|---|---|
 | GET | `/api/health` | Returns `200 OK` with `healthy`. |
-| POST | `/api/auth/login` | Declared, no request/response DTO, throws domain `NotImplementedException`. |
+| POST | `/api/auth/login` | Declared; `LoginRequestDTO` exists but is not bound yet, and the action throws domain `NotImplementedException`. Endpoint-only rate limiting returns `429` with `Retry-After` after 5 attempts (default) per client IP and normalized email in a 60-second window; bodies above `LoginRateLimit:MaxBodyBytes` return `413`. Forwarded headers are honoured only for explicitly configured trusted proxies. |
 | GET | `/api/users` | Declared, action has no parameters and throws domain `NotImplementedException`. |
 | POST | `/api/users` | Declared, action has no request parameter and throws domain `NotImplementedException`. |
 | GET | `/api/tracks` | Returns paged published tracks (`PagedTracksResponse`) with `page` and `pageSize` query params; validates pagination rules. |
@@ -40,12 +40,12 @@ When the API runs with `ASPNETCORE_ENVIRONMENT=Development`, Swagger UI is serve
 | HTTP | Route | Request | Response | Target status |
 |---|---|---|---|---|
 | POST | `/api/auth/register` | Registration request with name, email, password | User/profile response and auth result | 201, 400, 409 |
-| POST | `/api/auth/login` | Login request | Token response | 200, 400, 401 |
+| POST | `/api/auth/login` | `LoginRequestDTO` | Token response | 200, 400, 401, 413, 429 |
 | GET | `/api/tracks` | Query params: `page` (default 1), `pageSize` (default 20, max 100) | `PagedTracksResponse` with published Track summaries | 200, 400 |
 | GET | `/api/tracks/{trackId}` | None | Track detail with ordered Modules | 200, 404 |
 | POST | `/api/tracks/{trackId}/enrollment` | None; Student comes from auth | Enrollment response | 201, 401, 404, 409 |
 
-`User` now has `PasswordHash`, `Role` (`UserRole`: `Student`/`Instructor`/`Admin`), and a `TrackEnrollments` collection; password hashing is implemented. Registration, login, token issuance, and authorization policies are still not implemented. `TrackEnrollment` persistence exists separately from `UserProgress`; the enrollment endpoint is not wired.
+`User` now has `PasswordHash`, `Role` (`UserRole`: `Student`/`Instructor`/`Admin`), and a `TrackEnrollments` collection; password hashing is implemented. Registration, login, and token issuance are still not implemented; the authorization policies are registered. `TrackEnrollment` persistence exists separately from `UserProgress`; the enrollment endpoint is wired as documented in section 1.
 
 ### Lessons and learning sources
 
@@ -117,7 +117,7 @@ Student-facing reads should also return a Track's Modules and Lessons only to an
 ## 3. Validation and Response Rules
 
 - Use GUID route identifiers and JSON DTOs.
-- Return 400 for invalid input, 401 for missing/invalid authentication, 403 for forbidden actions, 404 for unknown resources, and 409 for duplicate enrollment or exam-per-module conflicts.
+- Return 400 for invalid input, 401 for missing/invalid authentication, 403 for forbidden actions, 404 for unknown resources, 409 for duplicate enrollment or exam-per-module conflicts, and 429 with `Retry-After` when a rate limit rejects a request.
 - Keep controllers thin: bind HTTP input, call an Application service interface, and translate the result to HTTP. Do not put repository or progression logic in controllers.
 - `ExceptionHandlingMiddleware` is registered and maps `NotFoundException` to 404. FluentValidation failures return `400` as a problem+json envelope with the existing `detail` plus an `errors` object keyed by camelCase property name (nested segments such as `lesson.title` are preserved). Domain `ValidationException` stays on its single-`detail` path. Unique and foreign-key violations from the database (a duplicate that raced past a pre-check, or a blocked dependent delete) become `ConflictException` in `UnitOfWork.SaveChangesAsync` and so return 409. Other database failures stay 500. See [08](features/08-health-and-error-handling.md).
 - Do not document a planned route as implemented until its controller, service wiring, and behavior tests are present.
