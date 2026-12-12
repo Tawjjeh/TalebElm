@@ -23,6 +23,7 @@ public static class DependencyInjection
         services.AddScoped<IUserProgressService, UserProgressService>();
         services.AddScoped<ITrackEnrollmentService, TrackEnrollmentService>();
         services.AddScoped<IResourceHubReadService, ResourceHubReadService>();
+        services.AddScoped<IResourceHubAdminService, ResourceHubAdminService>();
         services.AddScoped<IResourceLinkHealthSweepService, ResourceLinkHealthSweepService>();
         services.AddScoped<ICodeforcesChallengeService, CodeforcesChallengeService>();
         services.AddScoped<IProgressionService, ProgressionService>();

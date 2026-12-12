@@ -15,6 +15,13 @@ This page separates routes currently declared in `TalebElm.Api` from the routes 
 | GET | `/api/hub/technologies/{**slugPath}` | Public, anonymous; resolves nested technology paths and returns children plus approved resources. |
 | GET | `/api/hub/topics/{id}/resources` | Public, anonymous; returns approved resources for a technology/topic, with paging and filters. |
 | GET | `/api/hub/resources` | Public, anonymous; returns paged, filtered, approved resources. |
+| POST | `/api/admin/hub/resources` | `AdminOnly`; creates a curated resource (`201`, `400`, `401`, `403`, `404`). |
+| PUT | `/api/admin/hub/resources/{id}` | `AdminOnly`; updates a curated resource (`200`, `400`, `401`, `403`, `404`). |
+| PUT | `/api/admin/hub/resources/{id}/status` | `AdminOnly`; updates resource moderation/health status (`200`, `400`, `401`, `403`, `404`). |
+| DELETE | `/api/admin/hub/resources/{id}` | `AdminOnly`; deletes a resource (`204`, `401`, `403`, `404`, `409` if referenced by a lesson). |
+| POST | `/api/admin/hub/technologies` | `AdminOnly`; creates a technology node (`201`, `400`, `401`, `403`, `404`, `409`). |
+| PUT | `/api/admin/hub/technologies/{id}` | `AdminOnly`; updates a technology node (`200`, `400`, `401`, `403`, `404`, `409`). |
+| DELETE | `/api/admin/hub/technologies/{id}` | `AdminOnly`; deletes a leaf technology (`204`, `401`, `403`, `404`, `409` if it has children). |
 | GET | `/api/tracks/{trackId}` | Returns a published track with ordered modules (`TrackDetailResponse`); missing or unpublished tracks return `404`. Requires the `StudentOnly` policy. |
 | POST | `/api/tracks/{trackId}/enrollment` | Enrolls the authenticated student (`StudentOnly` policy); returns `201` with `EnrollmentResponse` (`404` for a missing track, `409` for a duplicate enrollment). |
 | POST | `/api/tracks` | `TrackService` create exists, but the action binds `CreateTrackRequest` and still throws domain `NotImplementedException`; it is not wired. |
@@ -86,11 +93,15 @@ Both lesson read routes are live and documented in section 1: `GET /api/modules/
 | GET | `/api/hub/technologies/{**slugPath}` | `search`, `language`, `level`, `isPaid`, `kind`, `page`, `size` | Technology detail with children and approved resources | 200, 400, 404 |
 | GET | `/api/hub/topics/{id}/resources` | Same filters; `id` is a technology/topic GUID | Paged approved resources; `404` for an unknown topic | 200, 400, 404 |
 | GET | `/api/hub/resources` | Same filters (all optional) | Paged approved resources; empty matches return `200` with an empty `Items` list | 200, 400 |
-| POST | `/api/admin/hub/resources` | Resource creation DTO | Created resource DTO | 201, 400, 401, 403 |
+| POST | `/api/admin/hub/resources` | Resource creation DTO | Created resource DTO | 201, 400, 401, 403, 404 |
 | PUT | `/api/admin/hub/resources/{id}` | Resource update DTO | Updated resource DTO | 200, 400, 401, 403, 404 |
+| PUT | `/api/admin/hub/resources/{id}/status` | Resource status DTO | Updated resource DTO | 200, 400, 401, 403, 404 |
 | DELETE | `/api/admin/hub/resources/{id}` | None | None | 204, 401, 403, 404, 409 |
+| POST | `/api/admin/hub/technologies` | Technology creation DTO | Created technology DTO | 201, 400, 401, 403, 404, 409 |
+| PUT | `/api/admin/hub/technologies/{id}` | Technology update DTO | Updated technology DTO | 200, 400, 401, 403, 404, 409 |
+| DELETE | `/api/admin/hub/technologies/{id}` | None | None | 204, 401, 403, 404, 409 |
 
-The four public Resource Hub GET routes are implemented and anonymous. `page` defaults to 1; `size` defaults to 20 (maximum 100). `page < 1` and `size` outside 1–100 return `400`. Only `Approved` resources are returned. The Admin Hub routes remain targets.
+The four public Resource Hub GET routes and all seven `AdminOnly` Hub curation routes (`/api/admin/hub/*`) are implemented. `page` defaults to 1; `size` defaults to 20 (maximum 100). `page < 1` and `size` outside 1–100 return `400`. Only `Approved` resources are returned publicly.
 
 ### Capstone projects
 
