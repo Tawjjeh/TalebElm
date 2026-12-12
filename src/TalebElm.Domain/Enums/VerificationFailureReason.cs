@@ -11,4 +11,5 @@ public enum VerificationFailureReason
     WorkflowNotSucceeded = 6,       // 400
     RepositoryNotOwnedByUser = 7,   // 403
     ProviderUnavailable = 8,        // 503
+    IntegrityCheckFailed = 9,       // 400
 }
