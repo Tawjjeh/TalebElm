@@ -1,6 +1,6 @@
 # Feature Specification: Public Resource Hub
 
-> **Status discipline:** Domain entities (`Technology`, `Resource`), their EF Core configurations/migrations, the `ITechnologyRepository` / `IResourceRepository` implementations, `IResourceHubReadService`, the link-health checker, and the two-step `LessonResource` migration are **Implemented**. Hub admin services and API endpoints remain **Target** (Milestone M4).
+> **Status discipline:** Domain entities (`Technology`, `Resource`), their EF Core configurations/migrations, the `ITechnologyRepository` / `IResourceRepository` implementations, `IResourceHubReadService`, `IResourceHubAdminService`, the public and admin Hub endpoints, the link-health checker, and the two-step `LessonResource` migration are **Implemented** (Milestone M4). Community submissions remain **Proposed**.
 
 ---
 
@@ -157,9 +157,13 @@ public record PagedResult<T>(
 | `GET` | `/api/hub/technologies` | **Anonymous** | None | `TechnologySummaryResponse[]` | `200 OK` |
 | `GET` | `/api/hub/technologies/{slug}` | **Anonymous** | Query filters + pagination | `TechnologyDetailResponse` | `200 OK`, `404 Not Found` |
 | `GET` | `/api/hub/topics/{id}/resources` | **Anonymous** | Query filters + pagination | `PagedResult<ResourceResponse>` | `200 OK`, `404 Not Found` |
-| `POST` | `/api/hub/resources` | **AdminOnly** | `CreateResourceRequest` | `ResourceResponse` | `201 Created`, `400 Bad Request`, `401 Unauthorized`, `403 Forbidden` |
-| `PUT` | `/api/hub/resources/{id}/status` | **AdminOnly** | `UpdateResourceStatusRequest` | `ResourceResponse` | `200 OK`, `400 Bad Request`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found` |
-| `DELETE` | `/api/hub/resources/{id}` | **AdminOnly** | None | None | `204 No Content`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found`, `409 Conflict` |
+| `POST` | `/api/admin/hub/resources` | **AdminOnly** | `CreateResourceRequest` | `ResourceResponse` | `201 Created`, `400 Bad Request`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found` |
+| `PUT` | `/api/admin/hub/resources/{id}` | **AdminOnly** | `UpdateResourceRequest` | `ResourceResponse` | `200 OK`, `400 Bad Request`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found` |
+| `PUT` | `/api/admin/hub/resources/{id}/status` | **AdminOnly** | `UpdateResourceStatusRequest` | `ResourceResponse` | `200 OK`, `400 Bad Request`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found` |
+| `DELETE` | `/api/admin/hub/resources/{id}` | **AdminOnly** | None | None | `204 No Content`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found`, `409 Conflict` |
+| `POST` | `/api/admin/hub/technologies` | **AdminOnly** | `CreateTechnologyRequest` | `TechnologyResponse` | `201 Created`, `400 Bad Request`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found`, `409 Conflict` |
+| `PUT` | `/api/admin/hub/technologies/{id}` | **AdminOnly** | `UpdateTechnologyRequest` | `TechnologyResponse` | `200 OK`, `400 Bad Request`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found`, `409 Conflict` |
+| `DELETE` | `/api/admin/hub/technologies/{id}` | **AdminOnly** | None | None | `204 No Content`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found`, `409 Conflict` |
 
 ---
 

@@ -70,4 +70,48 @@ public class TechnologyRepository(AppDbContext context) : ITechnologyRepository
             .Where(x => x.ParentId is not null)
             .ToDictionary(x => x.ParentId!.Value, x => x.Count);
     }
+
+    public async Task<bool> ExistsSlugAsync(
+        Guid? parentId,
+        string slug,
+        Guid? excludeId = null,
+        CancellationToken ct = default)
+    {
+        var query = context.Technologies
+            .AsNoTracking()
+            .Where(t => t.ParentId == parentId && t.Slug == slug);
+
+        if (excludeId is not null)
+            query = query.Where(t => t.Id != excludeId.Value);
+
+        return await query.AnyAsync(ct);
+    }
+
+    public async Task<bool> ExistsOrderAsync(
+        Guid? parentId,
+        int order,
+        Guid? excludeId = null,
+        CancellationToken ct = default)
+    {
+        var query = context.Technologies
+            .AsNoTracking()
+            .Where(t => t.ParentId == parentId && t.Order == order);
+
+        if (excludeId is not null)
+            query = query.Where(t => t.Id != excludeId.Value);
+
+        return await query.AnyAsync(ct);
+    }
+
+    public async Task<bool> HasChildrenAsync(Guid id, CancellationToken ct = default)
+    {
+        return await context.Technologies
+            .AsNoTracking()
+            .AnyAsync(t => t.ParentId == id, ct);
+    }
+
+    public void Remove(Technology entity)
+    {
+        context.Technologies.Remove(entity);
+    }
 }
