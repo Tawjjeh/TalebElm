@@ -7,7 +7,8 @@ This page separates routes currently declared in `TalebElm.Api` from the routes 
 | HTTP | Route | Current behavior |
 |---|---|---|
 | GET | `/api/health` | Returns `200 OK` with `healthy`. |
-| POST | `/api/auth/login` | Declared, no request/response DTO, throws domain `NotImplementedException`. |
+| POST | `/api/auth/register` | Anonymous; registers a new `Student` account (`RegisterRequestDTO`), trims/lowercases email, hashes password via PBKDF2, returns `201` with `AuthTokenResponse` (JWT access token + safe `UserResponse`), `400` on validation failure, or `409` on duplicate email. |
+| POST | `/api/auth/login` | Anonymous; verifies credentials (`LoginRequestDTO`), returns `200` with `AuthTokenResponse`, `400` on invalid payload, or `401` identically for unknown email or wrong password. |
 | GET | `/api/users` | Declared, action has no parameters and throws domain `NotImplementedException`. |
 | POST | `/api/users` | Declared, action has no request parameter and throws domain `NotImplementedException`. |
 | GET | `/api/tracks` | Returns paged published tracks (`PagedTracksResponse`) with `page` and `pageSize` query params; validates pagination rules. |
@@ -45,7 +46,7 @@ When the API runs with `ASPNETCORE_ENVIRONMENT=Development`, Swagger UI is serve
 | GET | `/api/tracks/{trackId}` | None | Track detail with ordered Modules | 200, 404 |
 | POST | `/api/tracks/{trackId}/enrollment` | None; Student comes from auth | Enrollment response | 201, 401, 404, 409 |
 
-`User` now has `PasswordHash`, `Role` (`UserRole`: `Student`/`Instructor`/`Admin`), and a `TrackEnrollments` collection; password hashing is implemented. Registration, login, token issuance, and authorization policies are still not implemented. `TrackEnrollment` persistence exists separately from `UserProgress`; the enrollment endpoint is not wired.
+Registration, login, JWT access-token issuance, and the `StudentOnly`/`AdminOnly` policies are wired in `AuthController` and `Program.cs`. `TrackEnrollment` persistence and enrollment endpoints are live.
 
 ### Lessons and learning sources
 
