@@ -40,7 +40,7 @@ Title, kind, URL, and citation live on the shared `Resource`. Keep `LessonType` 
 
 - `LessonResourceResponse` carries `Id`, `Title`, `Kind`, `Url`, `Citation`, and `Order`, mapped from the joined `Resource`.
 - `LessonDetailResponse` carries `Id`, `ModuleId`, `Title`, `Content`, `Order`, and an ordered resource list.
-- `ILessonService.GetByModuleAsync` returns ordered `LessonResponse` items; `GetByIdAsync` returns the detail with resources. `CreateLessonRequest` and `UpdateLessonRequest` carry `Title`, `ModuleId`, `Order`, `Content`, and `Type`; write methods on `ILessonService` are still Target (#284).
+- `ILessonService.GetByModuleAsync` returns ordered `LessonResponse` items; `GetByIdAsync` returns the detail with resources; `CreateAsync`, `UpdateAsync`, and `DeleteAsync` handle Admin lesson authoring with `SiblingOrdering` and `LessonResource` row removal on delete. `CreateLessonRequest` and `UpdateLessonRequest` carry `Title`, `ModuleId`, `Order`, `Content`, and `Type`.
 
 ### Suggested API Contract (Not Implemented)
 
