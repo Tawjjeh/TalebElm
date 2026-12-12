@@ -13,4 +13,5 @@ public interface ILessonRepository : IRepository<Lesson>
     /// <see cref="GetByModuleIdAsync"/> intentionally returns detached copies.
     /// </summary>
     Task<IReadOnlyList<Lesson>> GetByModuleIdForUpdateAsync(Guid moduleId, CancellationToken ct = default);
+    void Remove(Lesson entity);
 }

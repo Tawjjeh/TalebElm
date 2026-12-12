@@ -30,4 +30,17 @@ public class LessonResourceRepository(AppDbContext context) : ILessonResourceRep
             .OrderBy(r => r.Order)
             .ToListAsync(ct);
     }
+
+    public async Task<IReadOnlyList<LessonResource>> GetByLessonIdForUpdateAsync(Guid lessonId, CancellationToken ct = default)
+    {
+        return await context.LessonResources
+            .Where(r => r.LessonId == lessonId)
+            .OrderBy(r => r.Order)
+            .ToListAsync(ct);
+    }
+
+    public void RemoveRange(IEnumerable<LessonResource> entities)
+    {
+        context.LessonResources.RemoveRange(entities);
+    }
 }

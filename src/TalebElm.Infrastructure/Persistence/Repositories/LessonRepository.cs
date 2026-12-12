@@ -27,4 +27,7 @@ public class LessonRepository(AppDbContext context) : ILessonRepository
             .Where(lesson => lesson.ModuleId == moduleId)
             .OrderBy(lesson => lesson.Order)
             .ToListAsync(ct);
+
+    public void Remove(Lesson entity)
+        => context.Lessons.Remove(entity);
 }
