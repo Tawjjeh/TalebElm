@@ -26,6 +26,8 @@ This page separates routes currently declared in `TalebElm.Api` from the routes 
 | GET | `/api/progress/me` | Returns `501 Not Implemented`. |
 | GET | `/api/progress/me/tracks/{trackId}` | Returns `501 Not Implemented`. |
 | POST | `/api/progress/unlock` | Admin-only manual module unlock (`AdminUnlockModuleRequest`); creates the progress row unlocked if missing, unlocks it in place if locked, no-op if already unlocked. Logs the audit event (admin, learner, module ids only). Returns `200` with `ProgressResponse`, `404` when the learner (as a Student) or module is not found. |
+| POST | `/api/users/me/external-accounts/github/start` | Student-only (`StudentOnly`); returns `{ authorizeUrl }` containing a signed, single-use 10-minute OAuth `state` bound to the authenticated user (`GitHubOAuthStartResponse`); `401`, `404`, `409` if already linked, `503` if OAuth is not configured. |
+| GET | `/api/auth/github/callback` | Anonymous; validates and consumes the single-use `state` (`400` if missing/tampered/expired/reused), exchanges `code` via `IGitHubOAuthClient`, persists `UserExternalAccount` (`Platform = GitHub`, `ExternalNumericId`, `Handle`, `Status = Verified`, `VerifiedAtUtc`), discards the access token immediately without logging or storing it, and redirects (`302`) to the configured frontend URL (`409` on conflict, `503` on GitHub outage). |
 
 There is no registration endpoint or student-facing exam grading in the current API project. Authentication is configured in `Program.cs`; the `StudentOnly` and `AdminOnly` policies are registered, and controllers read the student id from the authenticated claims.
 
@@ -71,8 +73,8 @@ Both lesson read routes are live and documented in section 1: `GET /api/modules/
 | GET | `/api/modules/{moduleId}/problems` | None | Ordered module problems list | 200, 401, 403, 404 |
 | POST | `/api/users/me/external-accounts/codeforces` | Link request (handle) | Account details with challenge instructions | 201, 400, 401, 409 |
 | POST | `/api/users/me/external-accounts/codeforces/verify` | None | Verified account details | 200, 400, 401, 404, 503 |
-| GET | `/api/auth/github` | None | Redirect to GitHub OAuth authorize URL | 302 |
-| GET | `/api/auth/github/callback` | OAuth code & state | Identity linked confirmation | 200, 400, 401, 503 |
+| POST | `/api/users/me/external-accounts/github/start` | None | `{ authorizeUrl }` with signed single-use 10-minute `state` | 200, 401, 404, 409, 503 |
+| GET | `/api/auth/github/callback` | OAuth code & state | Redirect (`302`) to frontend after linking immutable numeric GitHub id | 302, 400, 409, 503 |
 | POST | `/api/modules/{moduleId}/problems/verify` | None | Solves summary & module completion state | 200, 400, 401, 403, 429, 503 |
 | POST | `/api/module-problems/{moduleProblemId}/verify` | Verify task request (repoName) | Task completion response & unlock state | 200, 400, 401, 403, 429, 503 |
 | POST | `/api/admin/modules/{moduleId}/problems` | Problem creation DTO | Created problem DTO | 201, 400, 401, 403 |

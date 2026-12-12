@@ -36,4 +36,14 @@ public class UserExternalAccountRepository(AppDbContext context) : IUserExternal
                 && a.Status == AccountVerificationStatus.Verified
                 && EF.Functions.Collate(a.Handle, "NOCASE") == handle, ct);
     }
+
+    public async Task<UserExternalAccount?> GetByPlatformAndExternalNumericIdAsync(
+        ExternalPlatform platform,
+        string externalNumericId,
+        CancellationToken ct = default)
+    {
+        return await context.UserExternalAccounts
+            .FirstOrDefaultAsync(a => a.Platform == platform
+                && a.ExternalNumericId == externalNumericId, ct);
+    }
 }
