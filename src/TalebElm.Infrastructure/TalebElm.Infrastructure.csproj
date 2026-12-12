@@ -11,6 +11,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="TalebElm.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\TalebElm.Application\TalebElm.Application.csproj" />
     <ProjectReference Include="..\TalebElm.Domain\TalebElm.Domain.csproj" />
   </ItemGroup>
