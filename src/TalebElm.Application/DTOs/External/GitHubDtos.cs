@@ -10,6 +10,17 @@ public record GitHubUser(
     string Login);
 
 /// <summary>
+/// Summary of the template repository a GitHub repository was generated from.
+/// </summary>
+/// <param name="Id">The numeric template repository id.</param>
+/// <param name="Name">The template repository name.</param>
+/// <param name="FullName">The template repository full name in <c>owner/repo</c> form.</param>
+public record GitHubTemplateRepository(
+    long Id,
+    string Name,
+    string FullName);
+
+/// <summary>
 /// A GitHub repository.
 /// </summary>
 /// <param name="Id">The numeric repository id.</param>
@@ -18,13 +29,17 @@ public record GitHubUser(
 /// <param name="Owner">The repository owner.</param>
 /// <param name="Fork">Whether the repository is a fork.</param>
 /// <param name="DefaultBranch">The default branch name, or <c>null</c> when GitHub does not report one.</param>
+/// <param name="Private">Whether the repository is private.</param>
+/// <param name="TemplateRepository">The official template repository this repo was generated from, if any.</param>
 public record GitHubRepository(
     long Id,
     string Name,
     string FullName,
     GitHubUser Owner,
     bool Fork,
-    string? DefaultBranch);
+    string? DefaultBranch,
+    bool Private = false,
+    GitHubTemplateRepository? TemplateRepository = null);
 
 /// <summary>
 /// A GitHub Actions workflow run.
