@@ -1,6 +1,6 @@
 # Feature Specification: Automated GitHub Task Verification
 
-> **Status discipline:** The `GitHubTask` entity, the `ModuleProblem.GitHubTaskId` constraint, `UserProblemCompletion`, the `IGitHubClient` contract, and its Infrastructure implementation are **Implemented**. `TaskVersion`, the verification services, GitHub OAuth, and the endpoints remain **Target** (Phase 3).
+> **Status discipline:** `GitHubTask`, `TaskVersion`, their repositories, the `AdminOnly` authoring service and endpoints (`/api/admin/tasks*`), the `ModuleProblem.GitHubTaskId` constraint, `UserProblemCompletion`, the `IGitHubClient` contract, and its Infrastructure implementation are **Implemented**. The verification services, GitHub OAuth, and learner endpoints remain **Target** (Phase 3).
 > Adheres strictly to the **Zero Manual Gating** principle: all verification is executed automatically by the server.
 
 ---
@@ -185,8 +185,12 @@ public interface IGitHubClient
 |---|---|---|---|---|---|
 | `GET` | `/api/tasks/{id}` | **Student** | None | `GitHubTaskResponse` | `200 OK`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found` |
 | `POST` | `/api/tasks/{id}/verify` | **Student** | `VerifyGitHubTaskRequest` | `TaskVerificationResultResponse` | `200 OK`, `400 Bad Request`, `401 Unauthorized`, `403 Forbidden`, `429 Too Many Requests`, `503 Service Unavailable` |
+| `GET` | `/api/admin/tasks` | **AdminOnly** | None | `IReadOnlyList<GitHubTaskResponse>` | `200 OK`, `401 Unauthorized`, `403 Forbidden` |
+| `GET` | `/api/admin/tasks/{taskId}` | **AdminOnly** | None | `GitHubTaskDetailResponse` | `200 OK`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found` |
 | `POST` | `/api/admin/tasks` | **AdminOnly** | `CreateGitHubTaskRequest` | `GitHubTaskResponse` | `201 Created`, `400 Bad Request`, `401 Unauthorized`, `403 Forbidden` |
-| `POST` | `/api/admin/tasks/{id}/versions` | **AdminOnly** | `CreateTaskVersionRequest` | `TaskVersionResponse` | `201 Created`, `400 Bad Request`, `404 Not Found` |
+| `PUT` | `/api/admin/tasks/{taskId}` | **AdminOnly** | `UpdateGitHubTaskRequest` | `GitHubTaskResponse` | `200 OK`, `400 Bad Request`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found` |
+| `POST` | `/api/admin/tasks/{taskId}/versions` | **AdminOnly** | `CreateTaskVersionRequest` | `TaskVersionResponse` | `201 Created`, `400 Bad Request`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found`, `409 Conflict` |
+| `PUT` | `/api/admin/tasks/{taskId}/versions/{versionId}` | **AdminOnly** | `UpdateTaskVersionRequest` | `TaskVersionResponse` | `200 OK`, `400 Bad Request`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found`, `409 Conflict` |
 
 ---
 

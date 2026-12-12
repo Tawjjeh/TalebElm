@@ -26,6 +26,12 @@ This page separates routes currently declared in `TalebElm.Api` from the routes 
 | GET | `/api/progress/me` | Returns `501 Not Implemented`. |
 | GET | `/api/progress/me/tracks/{trackId}` | Returns `501 Not Implemented`. |
 | POST | `/api/progress/unlock` | Admin-only manual module unlock (`AdminUnlockModuleRequest`); creates the progress row unlocked if missing, unlocks it in place if locked, no-op if already unlocked. Logs the audit event (admin, learner, module ids only). Returns `200` with `ProgressResponse`, `404` when the learner (as a Student) or module is not found. |
+| GET | `/api/admin/tasks` | Admin-only (`AdminOnly`); returns all authored `GitHubTask` definitions (`GitHubTaskResponse`). |
+| GET | `/api/admin/tasks/{taskId}` | Admin-only (`AdminOnly`); returns a `GitHubTask` definition with its `TaskVersion` releases (`GitHubTaskDetailResponse`); `404` when not found. |
+| POST | `/api/admin/tasks` | Admin-only (`AdminOnly`); creates a `GitHubTask` definition (`CreateGitHubTaskRequest`); returns `201` with `GitHubTaskResponse` or `400` on validation errors. |
+| PUT | `/api/admin/tasks/{taskId}` | Admin-only (`AdminOnly`); updates a `GitHubTask` definition (`UpdateGitHubTaskRequest`); returns `200` with `GitHubTaskResponse`, `400` on validation errors, or `404` when not found. |
+| POST | `/api/admin/tasks/{taskId}/versions` | Admin-only (`AdminOnly`); creates a pinned `TaskVersion` release (`CreateTaskVersionRequest`) enforcing 40-char hex SHAs, unique `VersionTag`, and at most one `Active` version per task; returns `201`, `400`, `404`, or `409`. |
+| PUT | `/api/admin/tasks/{taskId}/versions/{versionId}` | Admin-only (`AdminOnly`); updates a `TaskVersion` release including status transitions (`UpdateTaskVersionRequest`) while enforcing unique `VersionTag` and at most one `Active` version per task; returns `200`, `400`, `404`, or `409`. |
 
 There is no registration endpoint or student-facing exam grading in the current API project. Authentication is configured in `Program.cs`; the `StudentOnly` and `AdminOnly` policies are registered, and controllers read the student id from the authenticated claims.
 
