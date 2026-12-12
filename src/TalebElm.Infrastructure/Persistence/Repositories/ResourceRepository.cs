@@ -104,4 +104,9 @@ public class ResourceRepository(AppDbContext context) : IResourceRepository
             .Where(x => x.TechnologyId is not null)
             .ToDictionary(x => x.TechnologyId!.Value, x => x.Count);
     }
+
+    public void Remove(Resource entity)
+    {
+        context.Resources.Remove(entity);
+    }
 }

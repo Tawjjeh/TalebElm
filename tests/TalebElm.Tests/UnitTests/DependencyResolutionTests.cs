@@ -44,6 +44,7 @@ public class DependencyResolutionTests
         Assert.NotNull(sp.GetRequiredService<IUserProgressService>());
         Assert.NotNull(sp.GetRequiredService<ITrackEnrollmentService>());
         Assert.NotNull(sp.GetRequiredService<IResourceHubReadService>());
+        Assert.NotNull(sp.GetRequiredService<IResourceHubAdminService>());
         Assert.NotNull(sp.GetRequiredService<IPasswordHasher>());
     }
 
@@ -80,5 +81,10 @@ public class DependencyResolutionTests
         Assert.NotNull(sp.GetRequiredService<IValidator<CreateLessonRequest>>());
         Assert.NotNull(sp.GetRequiredService<IValidator<UpdateLessonRequest>>());
         Assert.NotNull(sp.GetRequiredService<IValidator<CreateExamRequest>>());
+        Assert.NotNull(sp.GetRequiredService<IValidator<CreateResourceRequest>>());
+        Assert.NotNull(sp.GetRequiredService<IValidator<UpdateResourceRequest>>());
+        Assert.NotNull(sp.GetRequiredService<IValidator<UpdateResourceStatusRequest>>());
+        Assert.NotNull(sp.GetRequiredService<IValidator<CreateTechnologyRequest>>());
+        Assert.NotNull(sp.GetRequiredService<IValidator<UpdateTechnologyRequest>>());
     }
 }
