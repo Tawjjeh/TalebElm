@@ -39,6 +39,7 @@ public class DependencyResolutionTests
         Assert.NotNull(sp.GetRequiredService<ITrackService>());
         Assert.NotNull(sp.GetRequiredService<IModuleService>());
         Assert.NotNull(sp.GetRequiredService<ILessonService>());
+        Assert.NotNull(sp.GetRequiredService<ILessonResourceService>());
         Assert.NotNull(sp.GetRequiredService<IExamService>());
         Assert.NotNull(sp.GetRequiredService<IUserService>());
         Assert.NotNull(sp.GetRequiredService<IUserProgressService>());
