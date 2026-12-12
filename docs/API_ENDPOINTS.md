@@ -8,8 +8,12 @@ This page separates routes currently declared in `TalebElm.Api` from the routes 
 |---|---|---|
 | GET | `/api/health` | Returns `200 OK` with `healthy`. |
 | POST | `/api/auth/login` | Declared, no request/response DTO, throws domain `NotImplementedException`. |
-| GET | `/api/users` | Declared, action has no parameters and throws domain `NotImplementedException`. |
-| POST | `/api/users` | Declared, action has no request parameter and throws domain `NotImplementedException`. |
+| GET | `/api/users/me` | Authenticated; returns caller's own `UserProfileResponse` (`200`, `401`, `404`). |
+| GET | `/api/users` | `AdminOnly`; returns paged `UserProfileResponse` items (`200`, `400`, `401`, `403`). |
+| GET | `/api/users/{id}` | Own user or `AdminOnly`; returns `UserProfileResponse` (`200`, `401`, `403`, `404`). |
+| POST | `/api/users` | `AdminOnly`; creates a user with PBKDF2-hashed password and role (`201`, `400`, `401`, `403`, `409`). |
+| PUT | `/api/users/{id}` | `AdminOnly`; updates name, normalized email, and role (`200`, `400`, `401`, `403`, `404`, `409`). |
+| DELETE | `/api/users/{id}` | `AdminOnly`; deletes a user when no enrollments or progress exist (`204`, `401`, `403`, `404`, `409`). |
 | GET | `/api/tracks` | Returns paged published tracks (`PagedTracksResponse`) with `page` and `pageSize` query params; validates pagination rules. |
 | GET | `/api/hub/technologies` | Public, anonymous; returns top-level categories. |
 | GET | `/api/hub/technologies/{**slugPath}` | Public, anonymous; resolves nested technology paths and returns children plus approved resources. |
