@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using TalebElm.Application;
 using TalebElm.Application.Services.Abstraction;
 using TalebElm.Application.DTOs;
+using TalebElm.Application.DTOs.Requests;
 using TalebElm.Domain.Interfaces;
 using TalebElm.Infrastructure;
 
@@ -80,5 +81,7 @@ public class DependencyResolutionTests
         Assert.NotNull(sp.GetRequiredService<IValidator<CreateLessonRequest>>());
         Assert.NotNull(sp.GetRequiredService<IValidator<UpdateLessonRequest>>());
         Assert.NotNull(sp.GetRequiredService<IValidator<CreateExamRequest>>());
+        Assert.NotNull(sp.GetRequiredService<IValidator<AdminCreateUserRequest>>());
+        Assert.NotNull(sp.GetRequiredService<IValidator<UpdateUserRequest>>());
     }
 }
