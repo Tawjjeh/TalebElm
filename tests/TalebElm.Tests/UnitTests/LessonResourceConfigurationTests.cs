@@ -61,6 +61,7 @@ public class LessonResourceConfigurationTests : SqliteTestBase
             {
                 Title = "First",
                 Kind = ResourceKind.Article,
+                Url = "https://example.com/first",
                 Language = "en",
             },
             Order = 1
@@ -74,6 +75,7 @@ public class LessonResourceConfigurationTests : SqliteTestBase
             {
                 Title = "Second",
                 Kind = ResourceKind.Video,
+                Url = "https://example.com/second",
                 Language = "en",
             },
             Order = 2
@@ -95,6 +97,7 @@ public class LessonResourceConfigurationTests : SqliteTestBase
             {
                 Title = "Other resource",
                 Kind = ResourceKind.Book,
+                Citation = "Other book citation",
                 Language = "en",
             },
             Order = 1
