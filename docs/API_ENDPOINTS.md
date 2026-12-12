@@ -30,13 +30,13 @@ This page separates routes currently declared in `TalebElm.Api` from the routes 
 | GET | `/api/exams/{id}` | Declared as a placeholder; throws domain `NotImplementedException`. |
 | POST | `/api/exams` | Declared as a placeholder; throws domain `NotImplementedException`. (`ExamService.CreateAsync` is implemented with nested questions, validation, and 404/409 checks; controller wiring is a separate issue.) |
 | POST | `/api/exams/{id}/submit` | Binds `SubmitExamAnswersRequest`, throws domain `NotImplementedException` (`ExamService.SubmitAsync` is implemented; controller wiring tracked in #255). |
-| GET | `/api/progress/me` | Returns `501 Not Implemented`. |
-| GET | `/api/progress/me/tracks/{trackId}` | Returns `501 Not Implemented`. |
+| GET | `/api/progress/me` | Returns the authenticated Student's progress summaries via `IUserProgressService.GetMyProgressAsync` (`ProgressResponse` list); returns `200 OK`, `401`, and `403`. Requires the `StudentOnly` policy. |
+| GET | `/api/progress/me/tracks/{trackId}` | Returns the student's progress for one Track via `IUserProgressService.GetByTrackAsync` (`ProgressResponse` list); returns `200 OK`, `401`, and `403`; `404 Not Found` for an unknown Track. Requires the `StudentOnly` policy. |
 | POST | `/api/progress/unlock` | Admin-only manual module unlock (`AdminUnlockModuleRequest`); creates the progress row unlocked if missing, unlocks it in place if locked, no-op if already unlocked. Logs the audit event (admin, learner, module ids only). Returns `200` with `ProgressResponse`, `404` when the learner (as a Student) or module is not found. |
 | POST | `/api/users/me/external-accounts/github/start` | Student-only (`StudentOnly`); returns `{ authorizeUrl }` containing a signed, single-use 10-minute OAuth `state` bound to the authenticated user (`GitHubOAuthStartResponse`); `401`, `404`, `409` if already linked, `503` if OAuth is not configured. |
 | GET | `/api/auth/github/callback` | Anonymous; validates and consumes the single-use `state` (`400` if missing/tampered/expired/reused), exchanges `code` via `IGitHubOAuthClient`, persists `UserExternalAccount` (`Platform = GitHub`, `ExternalNumericId`, `Handle`, `Status = Verified`, `VerifiedAtUtc`), discards the access token immediately without logging or storing it, and redirects (`302`) to the configured frontend URL (`409` on conflict, `503` on GitHub outage). |
 
-There is no registration endpoint or student-facing exam grading in the current API project. Authentication is configured in `Program.cs`; the `StudentOnly` and `AdminOnly` policies are registered, and controllers read the student id from the authenticated claims.
+There is no registration or login endpoint or student-facing exam grading in the current API project. Authentication is configured in `Program.cs`; the `StudentOnly` and `AdminOnly` policies are wired, and controllers read the student id from the authenticated claims.
 
 ### OpenAPI in development
 
@@ -54,7 +54,7 @@ When the API runs with `ASPNETCORE_ENVIRONMENT=Development`, Swagger UI is serve
 | GET | `/api/tracks/{trackId}` | None | Track detail with ordered Modules | 200, 404 |
 | POST | `/api/tracks/{trackId}/enrollment` | None; Student comes from auth | Enrollment response | 201, 401, 404, 409 |
 
-`User` now has `PasswordHash`, `Role` (`UserRole`: `Student`/`Instructor`/`Admin`), and a `TrackEnrollments` collection; password hashing is implemented. Registration, login, token issuance, and authorization policies are still not implemented. `TrackEnrollment` persistence exists separately from `UserProgress`; the enrollment endpoint is not wired.
+`User` now has `PasswordHash`, `Role` (`UserRole`: `Student`/`Instructor`/`Admin`), and a `TrackEnrollments` collection; password hashing is implemented. Registration and login are still not implemented; the `StudentOnly` and `AdminOnly` authorization policies are wired. `TrackEnrollment` persistence exists separately from `UserProgress`; the enrollment endpoint is not wired.
 
 ### Lessons and learning sources
 
