@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddScoped<IResourceHubReadService, ResourceHubReadService>();
         services.AddScoped<IResourceLinkHealthSweepService, ResourceLinkHealthSweepService>();
         services.AddScoped<ICodeforcesChallengeService, CodeforcesChallengeService>();
+        services.AddScoped<IGitHubTaskVerifier, GitHubTaskVerifier>();
         services.AddScoped<IProgressionService, ProgressionService>();
 
         return services;

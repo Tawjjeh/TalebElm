@@ -37,6 +37,35 @@ public class GitHubClientTests
     }
 
     [Fact]
+    public async Task GetRepositoryAsync_DeserializesPrivateAndTemplateRepositoryMetadata()
+    {
+        const string jsonWithTemplate = """
+            {
+              "id": 2002,
+              "name": "my-kv-store",
+              "full_name": "octocat/my-kv-store",
+              "owner": { "id": 1001, "login": "octocat" },
+              "fork": false,
+              "private": false,
+              "default_branch": "main",
+              "template_repository": {
+                "id": 900,
+                "name": "task-kv-store-template",
+                "full_name": "Tawjjeh/task-kv-store-template"
+              }
+            }
+            """;
+        var client = CreateClient(new FakeHandler(_ => JsonResponse(HttpStatusCode.OK, jsonWithTemplate)));
+
+        var repository = await client.GetRepositoryAsync("octocat", "my-kv-store");
+
+        Assert.NotNull(repository);
+        Assert.False(repository.Private);
+        Assert.NotNull(repository.TemplateRepository);
+        Assert.Equal("Tawjjeh/task-kv-store-template", repository.TemplateRepository.FullName);
+    }
+
+    [Fact]
     public async Task GetRepositoryAsync_NotFound_ReturnsNull()
     {
         var client = CreateClient(new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
