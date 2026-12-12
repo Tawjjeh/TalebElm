@@ -48,4 +48,19 @@ public class UserProblemCompletionRepository(AppDbContext context) : IUserProble
             .Select(completion => completion.ModuleProblemId)
             .Distinct()
             .CountAsync(ct);
+
+    public async Task<IReadOnlySet<Guid>> GetCompletedProblemIdsForUserInModuleAsync(
+        Guid userId,
+        Guid moduleId,
+        CancellationToken ct = default)
+    {
+        var ids = await context.UserProblemCompletions
+            .AsNoTracking()
+            .Where(completion => completion.UserId == userId && completion.ModuleId == moduleId)
+            .Select(completion => completion.ModuleProblemId)
+            .Distinct()
+            .ToListAsync(ct);
+
+        return ids.ToHashSet();
+    }
 }
