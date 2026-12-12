@@ -14,4 +14,8 @@ public class UserRepository(AppDbContext context) : IUserRepository
 
     public async Task AddAsync(User entity, CancellationToken ct = default)
         => await context.Users.AddAsync(entity, ct);
+
+    public async Task<User?> GetByEmailAsync(string email, CancellationToken ct = default)
+        => await context.Users.FirstOrDefaultAsync(
+            u => EF.Functions.Collate(u.Email, "NOCASE") == email, ct);
 }

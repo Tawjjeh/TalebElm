@@ -2,7 +2,7 @@
 
 ## 1. MVP Scope & Objective
 
-Create a student account and identify the student on later requests. The `User` model, `UserRole`, password hashing (PBKDF2 via ASP.NET Core Identity), repository, and unique email index exist. JWT bearer validation and the named authorization policies are wired in the API; registration, login, and token issuance are not implemented.
+Create a student account and identify the student on later requests. The `User` model, `UserRole`, password hashing (PBKDF2 via ASP.NET Core Identity), repository, unique email index, JWT bearer validation, named `StudentOnly`/`AdminOnly` policies, and registration/login (`POST /api/auth/register`, `POST /api/auth/login`) with JWT access-token issuance are implemented.
 
 ## 2. Database & Domain Contract (Owned by DB/Domain Team)
 
@@ -102,7 +102,8 @@ public interface IUserService
 
 | HTTP Method | Route | Request DTO | Response DTO | Status Codes |
 |---|---|---|---|---|
-| `POST` | `/api/auth/login` | — (none declared) | — (none declared) | Current action throws `NotImplementedException`; target `200`, `400`, `401` |
+| `POST` | `/api/auth/register` | `RegisterRequestDTO` | `AuthTokenResponse` | Implemented (`AllowAnonymous`): `201`, `400`, `409` |
+| `POST` | `/api/auth/login` | `LoginRequestDTO` | `AuthTokenResponse` | Implemented (`AllowAnonymous`): `200`, `400`, `401` |
 | `GET` | `/api/users` | — | `UserResponse[]` (planned) | Throws domain `NotImplementedException` |
 | `GET` | `/api/users/{id}` | — | `UserResponse` (planned) | Planned: `200`, `404` |
 | `POST` | `/api/users` | `CreateUserRequest` (exists) | `UserResponse` (planned) | Throws domain `NotImplementedException`; the action currently takes no body |
