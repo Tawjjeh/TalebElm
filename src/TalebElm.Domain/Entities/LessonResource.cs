@@ -1,8 +1,9 @@
 using TalebElm.Domain.Enums;
+using TalebElm.Domain.Interfaces;
 
 namespace TalebElm.Domain.Entities;
 
-public class LessonResource : BaseEntity
+public class LessonResource : BaseEntity, IOrderedSibling
 {
     public Guid LessonId { get; set; }
     public required Guid ResourceId { get; set; }

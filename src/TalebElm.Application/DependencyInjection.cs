@@ -18,6 +18,7 @@ public static class DependencyInjection
         services.AddScoped<ITrackService, TrackService>();
         services.AddScoped<IModuleService, ModuleService>();
         services.AddScoped<ILessonService, LessonService>();
+        services.AddScoped<ILessonResourceService, LessonResourceService>();
         services.AddScoped<IExamService, ExamService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IUserProgressService, UserProgressService>();
