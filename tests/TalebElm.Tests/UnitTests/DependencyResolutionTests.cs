@@ -22,6 +22,7 @@ public class DependencyResolutionTests
 
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddSingleton<IConfiguration>(configuration);
         services.AddInfrastructure(configuration);
         services.AddApplication();
         services.AddScoped<ICurrentUserService>(_ => new Moq.Mock<ICurrentUserService>().Object);
@@ -44,6 +45,7 @@ public class DependencyResolutionTests
         Assert.NotNull(sp.GetRequiredService<IUserProgressService>());
         Assert.NotNull(sp.GetRequiredService<ITrackEnrollmentService>());
         Assert.NotNull(sp.GetRequiredService<IResourceHubReadService>());
+        Assert.NotNull(sp.GetRequiredService<IGitHubIntegrityChecker>());
         Assert.NotNull(sp.GetRequiredService<IPasswordHasher>());
     }
 
