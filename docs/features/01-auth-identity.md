@@ -2,7 +2,7 @@
 
 ## 1. MVP Scope & Objective
 
-Create a student account and identify the student on later requests. The `User` model, `UserRole`, password hashing (PBKDF2 via ASP.NET Core Identity), repository, and unique email index exist. JWT bearer validation and the named authorization policies are wired in the API; registration, login, and token issuance are not implemented.
+Create a student account and identify the student on later requests. The `User` model, `UserRole`, password hashing (PBKDF2 via ASP.NET Core Identity), repository, and unique email index exist. Login and register request DTOs/validators, JWT bearer validation, the named authorization policies, and bounded login-endpoint throttling are wired in the API; credential validation, registration, login, and token issuance are not implemented.
 
 ## 2. Database & Domain Contract (Owned by DB/Domain Team)
 
@@ -40,14 +40,16 @@ public interface IUserRepository : IRepository<User> { }
 | DTO | Type | Fields |
 |---|---|---|
 | `CreateUserRequest` | Input | `string Name`, `string Email` |
+| `LoginRequestDTO` | Input | `string Email`, `string Password` (exists; not yet bound by the endpoint) |
+| `RegisterRequestDTO` | Input | `string Name`, `string Email`, `string Password` (exists; not yet bound by the endpoint) |
 | `UserResponse` | Output | `Guid Id`, `string Name`, `string Email` |
 
-> The current `CreateUserRequest` contains only Name and Email. Login/register request and token-response DTOs do not exist.
+> Login and register request DTOs and validators exist. A token-response DTO and an authentication service do not exist yet.
 
 ### Planned authentication contracts
 
-- Add `RegisterRequest` with student profile fields plus password/credential input.
-- Add `LoginRequest` with email/username plus password.
+- Wire the existing `RegisterRequestDTO` into the registration endpoint.
+- Wire the existing `LoginRequestDTO` into the login endpoint; the email/password validator already exists.
 - Add `AuthTokenResponse` with access token, expiry, and basic user identity metadata. No refresh token in the MVP (Decision 1).
 - Add `IAuthService` to validate credentials, hash passwords, and issue/revoke tokens.
 
@@ -102,17 +104,20 @@ public interface IUserService
 
 | HTTP Method | Route | Request DTO | Response DTO | Status Codes |
 |---|---|---|---|---|
-| `POST` | `/api/auth/login` | — (none declared) | — (none declared) | Current action throws `NotImplementedException`; target `200`, `400`, `401` |
+| `POST` | `/api/auth/login` | `LoginRequestDTO` (exists; not yet bound) | — (none declared) | Current action throws `NotImplementedException`; rate-limited per client IP and normalized email (`429` + `Retry-After`); oversized bodies return `413`; target `200`, `400`, `401`, `413`, `429` |
 | `GET` | `/api/users` | — | `UserResponse[]` (planned) | Throws domain `NotImplementedException` |
 | `GET` | `/api/users/{id}` | — | `UserResponse` (planned) | Planned: `200`, `404` |
 | `POST` | `/api/users` | `CreateUserRequest` (exists) | `UserResponse` (planned) | Throws domain `NotImplementedException`; the action currently takes no body |
-| `POST` | `/api/auth/register` | `RegisterRequest` (planned) | `AuthTokenResponse` or `UserResponse` (planned) | Planned: `201`, `400`, `409` |
+| `POST` | `/api/auth/register` | `RegisterRequestDTO` (exists; not yet bound) | `AuthTokenResponse` or `UserResponse` (planned) | Planned: `201`, `400`, `409` |
 | `PUT` | `/api/users/{id}` | `UpdateUserRequest` (planned) | `UserResponse` (planned) | Planned: `200`, `400`, `403`, `404` |
 | `DELETE` | `/api/users/{id}` | — | — | Planned: `204`, `403`, `404` |
 
 ### Authentication and authorization rules
 
 - Password hashing is implemented through `IPasswordHasher`/`PasswordHasher`. Token validation is implemented with JWT bearer; credential validation and access-token issuance are still planned. The MVP needs login, access-token issuance, and token lifetime behavior. No refresh token in the MVP (Decision 1).
+- `POST /api/auth/login` is protected by ASP.NET Core's built-in rate limiter, partitioned by client IP and normalized (trimmed, lowercase) email. The default limit is 5 attempts per 60-second window; rejected requests return `429 Too Many Requests` with `Retry-After`. The limit is endpoint-specific and configured under `LoginRateLimit`, which also caps the parsed request body (`MaxBodyBytes`, default 16 KiB) and email length (`MaxEmailLength`, default 256); oversized bodies return `413 Payload Too Large`. Malformed JSON is treated as an empty email partition rather than failing the request. Credential failures must remain indistinguishable (`401`) once login is implemented; the limiter must not add an account-existence signal.
+- Forwarded headers are disabled by default. A deployment behind a reverse proxy must enable `TrustedProxies:Enabled` and list the proxy addresses or networks under `KnownProxies`/`KnownNetworks`; `X-Forwarded-For` is ignored unless the immediate peer is explicitly trusted. Configure `ForwardLimit` to the proxy-chain length. With forwarding disabled, the limiter uses the direct connection address.
+- The built-in limiter state is per process. A multi-instance deployment needs sticky routing or a distributed limiter store; the current implementation does not share counters between API instances.
 - `GET /api/users/{id}` is a separate read contract from list/create and should throw `NotFoundException` when the user does not exist.
 - Critical user-management operations such as `PUT /api/users/{id}` and `DELETE /api/users/{id}` must be role-protected. A student should not update or delete arbitrary users.
 - Enforcement uses the `StudentOnly` and `AdminOnly` policies defined above. Attribute-level `[Authorize(Policy = "...")]` is preferred over manual role checks so the rule lives in one place.
@@ -120,8 +125,8 @@ public interface IUserService
 
 ### Input Validation
 
-- No registration/login endpoint validation exists yet.
-- Email uniqueness and non-blank checks are implemented at the database boundary; email format validation and registration/login handling are not implemented.
+- Login and register request validators exist, but the controllers do not bind or execute them yet.
+- Email uniqueness and non-blank checks are implemented at the database boundary; the registration/login credential flow is not implemented.
 - Passwords must satisfy the password policy above; the raw password must never be logged or returned.
 - The `POST /api/users` action currently accepts no request parameter, even though `CreateUserRequest` exists.
 - Password hashing and the default `Student` role are decided; token issuance remains. Keep credentials out of response DTOs.

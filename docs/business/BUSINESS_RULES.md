@@ -49,6 +49,7 @@ Decision rationale: the `UserRole` enum already ships with `Student`/`Instructor
 | U-5 | Registration sets `JoinedAt` to server UTC. `JoinedAt` (business fact) is independent of `CreatedAt` (technical fact); imports may backfill a different join date. | Target (registration flow) |
 | U-6 | Login with unknown email **or** wrong password returns `401` without revealing which failed. No account enumeration. | Target (auth service) |
 | U-7 | Learner history (`UserProgress`, enrollments) is never cascade-deleted with a User (`DeleteBehavior.Restrict`). | Implemented |
+| U-8 | Login attempts are throttled per client IP and normalized email: by default 5 attempts per 60-second window, then `429 Too Many Requests` with `Retry-After`. The limiter applies only to `POST /api/auth/login` and must not reveal whether an account exists (U-6). The request body is capped (default 16 KiB; oversize `413`), and forwarded client IPs are used only when the immediate peer matches an explicitly configured trusted proxy/network; forwarding is disabled by default. | Implemented (rate limiter) / Target (login credential path) |
 
 Boundary notes: empty string passes `NOT NULL` in SQLite — hence the `CK_Users_*_NotEmpty` constraints, not just `IsRequired()`. Email comparison must use the same normalization in register, login, and validators.
 
