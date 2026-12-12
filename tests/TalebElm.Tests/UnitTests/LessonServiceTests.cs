@@ -1,6 +1,7 @@
 using Moq;
 using TalebElm.Application.Services.Abstraction;
 using TalebElm.Application.Services.Concrete;
+using TalebElm.Application.Validators;
 using TalebElm.Domain.Entities;
 using TalebElm.Domain.Enums;
 using TalebElm.Domain.Exceptions;
@@ -328,7 +329,9 @@ public class LessonServiceTests
         ICurrentUserService? user = null,
         TrackStatus trackStatus = TrackStatus.Published)
         => new(CreateUnitOfWork(modules, lessons, progresses, lessonResources, trackStatus).Object,
-            user ?? SignedInAs(StudentId));
+            user ?? SignedInAs(StudentId),
+            new CreateLessonRequestValidator(),
+            new UpdateLessonRequestValidator());
 
     private static Mock<IUnitOfWork> CreateUnitOfWork(
         Mock<IModuleRepository> modules,

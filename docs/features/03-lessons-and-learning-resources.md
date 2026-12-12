@@ -1,7 +1,7 @@
 # Feature Specification: Lessons & Learning Resources
 
 ## Status
-`Lesson` exists with `Title`, `Content`, `Order`, `Type` (`LessonType`, default `Text`, guarded by `CK_Lessons_Type_Valid`), and `ModuleId`; its EF relationship to `Module` is configured with `Restrict`. `LessonResource` (with `UNIQUE(LessonId, Order)`), the shared `Resource` (`CK_Resources_UrlOrCitation_NotEmpty`), `LessonService` reads, and `AdminOnly` resource authoring (`ILessonResourceService` + `POST|PUT|DELETE /api/lessons/{lessonId}/resources[/{resourceId}]`) are implemented.
+`Lesson` exists with `Title`, `Content`, `Order`, `Type` (`LessonType`, default `Text`, guarded by `CK_Lessons_Type_Valid`), and `ModuleId`; its EF relationship to `Module` is configured with `Restrict`. `LessonResource` (with `UNIQUE(LessonId, Order)`), the shared `Resource` (`CK_Resources_UrlOrCitation_NotEmpty`), `LessonService` reads, `AdminOnly` lesson authoring (`POST /api/modules/{moduleId}/lessons`, `PUT|DELETE /api/lessons/{lessonId}`), and `AdminOnly` resource authoring (`ILessonResourceService` + `POST|PUT|DELETE /api/lessons/{lessonId}/resources[/{resourceId}]`) are implemented.
 
 ## MVP Objective
 Let a learner study an authored explanation for each Lesson and open the books, official documentation, videos, or other sources selected by the content author. Keep lesson content and external resource links as separate data so a lesson can cite more than one source.
@@ -39,15 +39,21 @@ Title, kind, URL, and citation live on the shared `Resource`. Keep `LessonType` 
 ### Application Contract (Implemented)
 
 - `LessonResourceResponse` carries `Id`, `Title`, `Kind`, `Url`, `Citation`, and `Order`, mapped from the joined `Resource`.
-- `LessonDetailResponse` carries `Id`, `ModuleId`, `Title`, `Content`, `Order`, and an ordered resource list.
-- `ILessonService.GetByModuleAsync` returns ordered `LessonResponse` items; `GetByIdAsync` returns the detail with resources. `CreateLessonRequest` and `UpdateLessonRequest` carry `Title`, `ModuleId`, `Order`, `Content`, and `Type`; write methods on `ILessonService` are still Target (#284).
+- `LessonDetailResponse` carries `Id`, `ModuleId`, `Title`, `Content`, `Order`, `Type`, and an ordered resource list.
+- `ILessonService.GetByModuleAsync` returns ordered `LessonResponse` items; `GetByIdAsync` returns the detail with resources; `CreateAsync`, `UpdateAsync`, and `DeleteAsync` handle Admin lesson authoring with `SiblingOrdering` and `LessonResource` row removal on delete. `CreateLessonRequest` and `UpdateLessonRequest` carry `Title`, `ModuleId`, `Order`, `Content`, and `Type`.
 
-### Suggested API Contract (Not Implemented)
+### API Contract (Implemented)
 
-| Method | Route | Purpose | Status |
+| Method | Route | Purpose | Policy |
 |---|---|---|---|
-| GET | `/api/modules/{moduleId}/lessons` | List lessons in `Order` | Service exists; no matching controller action |
-| GET | `/api/lessons/{lessonId}` | Return explanation and resources | Service exists; current `LessonsController.Get()` has no id parameter and throws `NotImplementedException` |
+| GET | `/api/modules/{moduleId}/lessons` | List lessons in `Order` for an unlocked Module | `StudentOnly` |
+| GET | `/api/lessons/{lessonId}` | Return lesson explanation and ordered resources | `StudentOnly` |
+| POST | `/api/modules/{moduleId}/lessons` | Create a lesson and shift sibling orders atomically | `AdminOnly` |
+| PUT | `/api/lessons/{lessonId}` | Update a lesson and shift sibling orders when `Order` changes | `AdminOnly` |
+| DELETE | `/api/lessons/{lessonId}` | Delete a lesson, remove its `LessonResource` rows, and compact remaining orders | `AdminOnly` |
+| POST | `/api/lessons/{lessonId}/resources` | Add a resource to a lesson and shift sibling orders atomically | `AdminOnly` |
+| PUT | `/api/lessons/{lessonId}/resources/{resourceId}` | Update a lesson resource and reorder siblings when `Order` changes | `AdminOnly` |
+| DELETE | `/api/lessons/{lessonId}/resources/{resourceId}` | Remove a resource link from a lesson and compact remaining orders | `AdminOnly` |
 
 ### Resource validation rules (proposed)
 
