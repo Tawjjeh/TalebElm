@@ -59,12 +59,16 @@ public class GitHubOAuthStateStoreTests
         var otherStore = CreateStore(clock, "key-b");
 
         var state = store.CreateState(Guid.NewGuid());
-        var tampered = state[..^1] + (state[^1] == 'A' ? 'B' : 'A');
+        var dot = state.IndexOf('.');
+        var sigCharIndex = dot + 5;
+        var tamperedSignature = state[..sigCharIndex] + (state[sigCharIndex] == 'A' ? 'B' : 'A') + state[(sigCharIndex + 1)..];
+        var tamperedTrailingChar = state[..^1] + (state[^1] == 'A' ? 'B' : 'A');
 
         Assert.False(store.TryConsumeState(null, out _));
         Assert.False(store.TryConsumeState("", out _));
         Assert.False(store.TryConsumeState("not-a-valid-state", out _));
-        Assert.False(store.TryConsumeState(tampered, out _));
+        Assert.False(store.TryConsumeState(tamperedSignature, out _));
+        Assert.False(store.TryConsumeState(tamperedTrailingChar, out _));
         Assert.False(otherStore.TryConsumeState(state, out _));
     }
 }

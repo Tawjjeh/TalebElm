@@ -138,7 +138,11 @@ public sealed class GitHubOAuthStateStore : IGitHubOAuthStateStore
 
         try
         {
-            bytes = Convert.FromBase64String(normalized);
+            var decoded = Convert.FromBase64String(normalized);
+            if (!string.Equals(Base64UrlEncode(decoded), input, StringComparison.Ordinal))
+                return false;
+
+            bytes = decoded;
             return true;
         }
         catch (FormatException)
