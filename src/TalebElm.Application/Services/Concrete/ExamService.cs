@@ -8,7 +8,7 @@ using ValidationException = TalebElm.Domain.Exceptions.ValidationException;
 
 namespace TalebElm.Application.Services.Concrete;
 
-public class ExamService(IUnitOfWork unitOfWork, IValidator<CreateExamRequest> validator) : IExamService
+public class ExamService(IUnitOfWork unitOfWork, IValidator<CreateExamRequest> validator,IProgressionService progressionService) : IExamService
 {
     public async Task<ExamResponse> CreateAsync(CreateExamRequest request, CancellationToken ct = default)
     {
@@ -123,38 +123,7 @@ public class ExamService(IUnitOfWork unitOfWork, IValidator<CreateExamRequest> v
             return new ExamResultResponse(exam.Id, passed, score);
         }
 
-        // Make checks for unlocking the next module
-        if (progress.CompletedRequiredProblems)
-        {
-            // The progress row is loaded without its Module navigation, so read the
-            // Module explicitly instead of dereferencing progress.Module.
-            var module = await unitOfWork.Modules.GetByIdAsync(exam.ModuleId, ct)
-                ?? throw new NotFoundException($"Module {exam.ModuleId} was not found.");
-
-            Module? nextModule = await unitOfWork.Modules
-                .GetNextModuleAsync(module.TrackId, module.Order, ct);
-
-            if (nextModule is not null)
-            {
-                UserProgress? nextProgress = await unitOfWork.UserProgresses
-                    .GetByUserAndModuleAsync(userId, nextModule.Id, ct);
-
-                if (nextProgress is null)
-                {
-                    await unitOfWork.UserProgresses.AddAsync(new UserProgress
-                    {
-                        UserId = userId,
-                        ModuleId = nextModule.Id,
-                        TrackId = nextModule.TrackId,
-                        IsUnlocked = true
-                    }, ct);
-                }
-                else
-                {
-                    nextProgress.IsUnlocked = true;
-                }
-            }
-        }
+        await progressionService.TryUnlockNextModuleAsync(userId, exam.ModuleId, ct);
 
         await unitOfWork.SaveChangesAsync(ct);
 

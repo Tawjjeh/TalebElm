@@ -35,4 +35,17 @@ public class UserProblemCompletionRepository(AppDbContext context) : IUserProble
             .Select(completion => completion.ModuleProblemId)
             .Distinct()
             .CountAsync(ct);
+
+    public async Task<int> CountRequiredCompletedAsync(
+        Guid userId,
+        Guid moduleId,
+        CancellationToken ct = default)
+        => await context.UserProblemCompletions
+            .AsNoTracking()
+            .Where(completion => completion.UserId == userId
+                && completion.ModuleProblem.ModuleId == moduleId
+                && completion.ModuleProblem.IsRequired)
+            .Select(completion => completion.ModuleProblemId)
+            .Distinct()
+            .CountAsync(ct);
 }

@@ -37,6 +37,7 @@ public static class DependencyInjection
         services.AddScoped<IUserExternalAccountRepository, UserExternalAccountRepository>();
         services.AddScoped<IModuleProblemRepository, ModuleProblemRepository>();
         services.AddScoped<IUserProblemCompletionRepository, UserProblemCompletionRepository>();
+        services.AddScoped<IGitHubTaskRepository, GitHubTaskRepository>();
 
         services.Configure<CodeforcesOptions>(configuration.GetSection(CodeforcesOptions.SectionName));
 
