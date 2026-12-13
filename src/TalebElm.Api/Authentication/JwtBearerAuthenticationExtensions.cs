@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using TalebElm.Application.Services.Abstraction;
 using TalebElm.Infrastructure.Authentication;
 
 namespace TalebElm.Api.Authentication;
@@ -45,6 +46,8 @@ public static class JwtBearerAuthenticationExtensions
                     RoleClaimType = ClaimTypes.Role
                 };
             });
+
+        services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
 
         return services;
     }

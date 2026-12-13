@@ -40,6 +40,9 @@ namespace TalebElm.Infrastructure.Persistence;
                 t.HasCheckConstraint("CK_Resources_Title_NotEmpty", "length(trim(Title)) > 0");
                 t.HasCheckConstraint("CK_Resources_Language_NotEmpty", "length(trim(Language)) > 0");
                 t.HasCheckConstraint("CK_Resources_ConsecutiveFailureCount_NonNegative", "ConsecutiveFailureCount >= 0");
+                t.HasCheckConstraint(
+                    "CK_Resources_UrlOrCitation_NotEmpty",
+                    "(Url IS NOT NULL AND length(trim(Url)) > 0) OR (Citation IS NOT NULL AND length(trim(Citation)) > 0)");
             });
         }
     }

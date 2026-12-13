@@ -370,6 +370,67 @@ public class LinkHealthCheckerTests
         Assert.IsType<LinkHealthChecker>(checker);
     }
 
+    [Fact]
+    public async Task ConnectWithSsrfGuardAsync_WhenFirstAddressFails_TriesNextValidatedAddress()
+    {
+        var attempts = new List<string>();
+        var dns = new StubDnsResolver((_, _) =>
+            Task.FromResult<IPAddress[]>([PublicIp, IPAddress.Parse("93.184.216.35")]));
+        var endPoint = new DnsEndPoint("dual.example.com", 443);
+
+        // Local loopback listener only: the fake connector never touches external network.
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+
+        async Task<Socket> Connect(IPEndPoint endpoint, CancellationToken _)
+        {
+            attempts.Add(endpoint.Address.ToString());
+            if (attempts.Count == 1)
+                throw new SocketException((int)SocketError.HostUnreachable);
+
+            var socket = new Socket(IPAddress.Loopback.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+            await socket.ConnectAsync(listener.LocalEndpoint);
+            return socket;
+        }
+
+        await using var stream = await LinkHealthChecker.ConnectWithSsrfGuardAsync(endPoint, dns, Connect, CancellationToken.None);
+
+        Assert.NotNull(stream);
+        Assert.Equal(["93.184.216.34", "93.184.216.35"], attempts);
+    }
+
+    [Fact]
+    public async Task ConnectWithSsrfGuardAsync_WhenFirstAddressBlackholes_TimesOutAndTriesNextAddress()
+    {
+        var attempts = new List<string>();
+        var dns = new StubDnsResolver((_, _) =>
+            Task.FromResult<IPAddress[]>([PublicIp, IPAddress.Parse("93.184.216.35")]));
+        var endPoint = new DnsEndPoint("blackhole.example.com", 443);
+
+        // Local loopback listener only: the fake connector never touches external network.
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+
+        async Task<Socket> Connect(IPEndPoint endpoint, CancellationToken ct)
+        {
+            attempts.Add(endpoint.Address.ToString());
+            if (attempts.Count == 1)
+            {
+                // Simulates a SYN that never gets an answer: only the per-attempt timeout ends it.
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+
+            var socket = new Socket(IPAddress.Loopback.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+            await socket.ConnectAsync(listener.LocalEndpoint, ct);
+            return socket;
+        }
+
+        await using var stream = await LinkHealthChecker.ConnectWithSsrfGuardAsync(endPoint, dns, Connect, CancellationToken.None);
+
+        Assert.NotNull(stream);
+        Assert.Equal(["93.184.216.34", "93.184.216.35"], attempts);
+    }
+
     private sealed class StubDnsResolver(Func<string, CancellationToken, Task<IPAddress[]>> resolver) : IDnsResolver
     {
         public Task<IPAddress[]> GetHostAddressesAsync(string hostNameOrAddress, CancellationToken ct = default)
