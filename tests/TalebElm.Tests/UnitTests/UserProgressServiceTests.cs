@@ -15,8 +15,7 @@ public class UserProgressServiceTests
     private static Mock<IUnitOfWork> CreateUnitOfWork(
         List<UserProgress> progressRows,
         Guid? trackId = null,
-        List<ModuleProblem>? problems = null,
-        List<UserProblemCompletion>? completions = null)
+        IReadOnlyDictionary<Guid, (int Total, int Completed)>? counts = null)
     {
         var progressRepo = new Mock<IUserProgressRepository>();
         progressRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(progressRows);
@@ -26,12 +25,10 @@ public class UserProgressServiceTests
             .ReturnsAsync(progressRows);
 
         var problemRepo = new Mock<IModuleProblemRepository>();
-        problemRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(problems ?? new List<ModuleProblem>());
+        problemRepo.Setup(r => r.GetRequiredProblemCountsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(counts ?? new Dictionary<Guid, (int Total, int Completed)>());
 
         var completionRepo = new Mock<IUserProblemCompletionRepository>();
-        completionRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(completions ?? new List<UserProblemCompletion>());
 
         var tracks = new Mock<ITrackRepository>();
         tracks.Setup(t => t.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -45,19 +42,13 @@ public class UserProgressServiceTests
         return unitOfWork;
     }
 
-    private static ModuleProblem Problem(Guid moduleId, bool isRequired = true) =>
-        new() { Id = Guid.NewGuid(), ModuleId = moduleId, IsRequired = isRequired };
-
-    private static UserProblemCompletion Completion(Guid userId, ModuleProblem problem) =>
-        new(userId, problem, DateTime.UtcNow);
-
-    // `required` required problems; the user has completed the first `completed` of them.
-    private static (List<ModuleProblem> Problems, List<UserProblemCompletion> Completions) Scenario(
-        Guid userId, Guid moduleId, int required, int completed)
+    private static IReadOnlyDictionary<Guid, (int Total, int Completed)> Counts(
+        Guid moduleId, int required, int completed)
     {
-        var problems = Enumerable.Range(0, required).Select(_ => Problem(moduleId)).ToList();
-        var completions = problems.Take(completed).Select(p => Completion(userId, p)).ToList();
-        return (problems, completions);
+        var counts = new Dictionary<Guid, (int Total, int Completed)>();
+        if (required > 0)
+            counts[moduleId] = (required, completed);
+        return counts;
     }
 
     [Fact]
@@ -74,11 +65,9 @@ public class UserProgressServiceTests
             .ReturnsAsync(rows);
 
         var problemRepo = new Mock<IModuleProblemRepository>();
-        problemRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new List<ModuleProblem>());
+        problemRepo.Setup(r => r.GetRequiredProblemCountsAsync(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, (int Total, int Completed)>());
         var completionRepo = new Mock<IUserProblemCompletionRepository>();
-        completionRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new List<UserProblemCompletion>());
 
         var unitOfWork = new Mock<IUnitOfWork>();
         unitOfWork.Setup(u => u.UserProgresses).Returns(repository.Object);
@@ -98,6 +87,18 @@ public class UserProgressServiceTests
             Times.Once);
 
         repository.Verify(
+            r => r.GetAllAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        problemRepo.Verify(
+            r => r.GetRequiredProblemCountsAsync(userId, It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        problemRepo.Verify(
+            r => r.GetAllAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        completionRepo.Verify(
             r => r.GetAllAsync(It.IsAny<CancellationToken>()),
             Times.Never);
     }
@@ -188,9 +189,9 @@ public class UserProgressServiceTests
     {
         var userId = Guid.NewGuid();
         var moduleId = Guid.NewGuid();
-        var (problems, completions) = Scenario(userId, moduleId, required, completed);
         var rows = new List<UserProgress> { new() { UserId = userId, ModuleId = moduleId } };
-        var service = new UserProgressService(CreateUnitOfWork(rows, null, problems, completions).Object);
+        var service = new UserProgressService(
+            CreateUnitOfWork(rows, null, Counts(moduleId, required, completed)).Object);
 
         var item = Assert.Single(await service.GetMyProgressAsync(userId));
 
@@ -207,9 +208,9 @@ public class UserProgressServiceTests
         var userId = Guid.NewGuid();
         var trackId = Guid.NewGuid();
         var moduleId = Guid.NewGuid();
-        var (problems, completions) = Scenario(userId, moduleId, required, completed);
         var rows = new List<UserProgress> { new() { UserId = userId, ModuleId = moduleId } };
-        var service = new UserProgressService(CreateUnitOfWork(rows, trackId, problems, completions).Object);
+        var service = new UserProgressService(
+            CreateUnitOfWork(rows, trackId, Counts(moduleId, required, completed)).Object);
 
         var item = Assert.Single(await service.GetByTrackAsync(userId, trackId));
 
@@ -218,34 +219,10 @@ public class UserProgressServiceTests
     }
 
     [Fact]
-    public async Task GetMyProgressAsync_IgnoresOptionalProblemsAndOtherUsersCompletions()
-    {
-        var userId = Guid.NewGuid();
-        var moduleId = Guid.NewGuid();
-        var required = Problem(moduleId);
-        var optional = Problem(moduleId, isRequired: false);
-        var rows = new List<UserProgress> { new() { UserId = userId, ModuleId = moduleId } };
-        var completions = new List<UserProblemCompletion>
-        {
-            Completion(userId, optional),          // optional: not counted
-            Completion(Guid.NewGuid(), required)   // someone else's: not counted
-        };
-        var service = new UserProgressService(
-            CreateUnitOfWork(rows, null, new List<ModuleProblem> { required, optional }, completions).Object);
-
-        var item = Assert.Single(await service.GetMyProgressAsync(userId));
-
-        Assert.Equal(1, item.RequiredProblemsTotal);
-        Assert.Equal(0, item.RequiredProblemsCompleted);
-    }
-
-    [Fact]
     public async Task GetMyProgressAsync_NewRequiredProblemAdded_DoesNotRelockUser()
     {
         var userId = Guid.NewGuid();
         var moduleId = Guid.NewGuid();
-        var (problems, completions) = Scenario(userId, moduleId, required: 2, completed: 2);
-        problems.Add(Problem(moduleId)); // a new required problem is added later: now 2/3
 
         var progress = new UserProgress
         {
@@ -255,7 +232,7 @@ public class UserProgressServiceTests
             CompletedRequiredProblems = true // sticky flag already stored
         };
         var service = new UserProgressService(
-            CreateUnitOfWork(new List<UserProgress> { progress }, null, problems, completions).Object);
+            CreateUnitOfWork(new List<UserProgress> { progress }, null, Counts(moduleId, required: 3, completed: 2)).Object);
 
         var item = Assert.Single(await service.GetMyProgressAsync(userId));
 
@@ -286,9 +263,9 @@ public class UserProgressServiceTests
 
         // AdminUnlockAsync now also computes required-problem counts for the response.
         var problemRepo = new Mock<IModuleProblemRepository>();
-        problemRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new List<ModuleProblem>());
+        problemRepo.Setup(r => r.GetRequiredProblemCountsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, (int Total, int Completed)>());
         var completionRepo = new Mock<IUserProblemCompletionRepository>();
-        completionRepo.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new List<UserProblemCompletion>());
 
         var unitOfWork = new Mock<IUnitOfWork>();
         unitOfWork.Setup(u => u.Users).Returns(users.Object);

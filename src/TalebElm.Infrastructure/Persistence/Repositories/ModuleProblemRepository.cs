@@ -26,4 +26,29 @@ public class ModuleProblemRepository(AppDbContext context) : IModuleProblemRepos
         => await context.Set<ModuleProblem>()
             .AsNoTracking()
             .CountAsync(problem => problem.ModuleId == moduleId && problem.IsRequired, ct);
+
+    public async Task<IReadOnlyDictionary<Guid, (int Total, int Completed)>> GetRequiredProblemCountsAsync(
+        Guid userId, CancellationToken ct = default)
+    {
+        var totals = await context.Set<ModuleProblem>()
+            .AsNoTracking()
+            .Where(problem => problem.IsRequired)
+            .GroupBy(problem => problem.ModuleId)
+            .Select(group => new { ModuleId = group.Key, Total = group.Count() })
+            .ToDictionaryAsync(row => row.ModuleId, row => row.Total, ct);
+
+        var completed = await context.UserProblemCompletions
+            .AsNoTracking()
+            .Where(completion => completion.UserId == userId
+                && completion.ModuleProblem.IsRequired)
+            .Select(completion => new { completion.ModuleId, completion.ModuleProblemId })
+            .Distinct()
+            .GroupBy(row => row.ModuleId)
+            .Select(group => new { ModuleId = group.Key, Completed = group.Count() })
+            .ToDictionaryAsync(row => row.ModuleId, row => row.Completed, ct);
+
+        return totals.ToDictionary(
+            pair => pair.Key,
+            pair => (Total: pair.Value, Completed: completed.GetValueOrDefault(pair.Key)));
+    }
 }
