@@ -285,9 +285,12 @@ public class LinkHealthCheckerTests
     [Fact]
     public async Task CheckAsync_WhenDnsTimesOut_ReturnsTimeout()
     {
+        // The stub blocks until the checker's token is cancelled instead of waiting on a
+        // fixed delay, so the result no longer depends on wall-clock scheduling. The 10s
+        // guard only bounds the failure case (for example, if timeout handling is removed).
         var dns = new StubDnsResolver(async (_, ct) =>
         {
-            await Task.Delay(TimeSpan.FromSeconds(5), ct);
+            await Task.Delay(Timeout.Infinite, ct);
             return [PublicIp];
         });
         var checker = CreateChecker(
@@ -295,7 +298,8 @@ public class LinkHealthCheckerTests
             dns,
             timeout: TimeSpan.FromMilliseconds(50));
 
-        var result = await checker.CheckAsync("https://slow-dns.example.com");
+        var result = await checker.CheckAsync("https://slow-dns.example.com")
+            .WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.False(result.IsHealthy);
         Assert.Equal("Timeout", result.FailureReason);
@@ -315,15 +319,19 @@ public class LinkHealthCheckerTests
     [Fact]
     public async Task CheckAsync_WhenRequestTimesOut_ReturnsTimeout()
     {
+        // The handler blocks until the checker's token is cancelled instead of waiting on a
+        // fixed delay, so the result no longer depends on wall-clock scheduling. The 10s
+        // guard only bounds the failure case (for example, if timeout handling is removed).
         var checker = CreateChecker(
             async (_, ct) =>
             {
-                await Task.Delay(TimeSpan.FromSeconds(5), ct);
+                await Task.Delay(Timeout.Infinite, ct);
                 return new HttpResponseMessage(HttpStatusCode.OK);
             },
             timeout: TimeSpan.FromMilliseconds(50));
 
-        var result = await checker.CheckAsync("https://slow.example.com");
+        var result = await checker.CheckAsync("https://slow.example.com")
+            .WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.False(result.IsHealthy);
         Assert.Equal("Timeout", result.FailureReason);
