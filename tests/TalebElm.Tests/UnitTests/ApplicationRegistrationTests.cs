@@ -30,6 +30,7 @@ public class ApplicationRegistrationTests
         var services = new ServiceCollection();
         services.AddApplication();
         services.AddScoped<IUnitOfWork>(_ => new Mock<IUnitOfWork>().Object);
+        services.AddScoped<IGitHubClient>(_ => new Mock<IGitHubClient>().Object);
         services.AddScoped<ICurrentUserService>(_ => new Mock<ICurrentUserService>().Object);
         services.AddSingleton<IJwtTokenGenerator>(_ => new Mock<IJwtTokenGenerator>().Object);
 
@@ -46,5 +47,7 @@ public class ApplicationRegistrationTests
         Assert.NotNull(scope.ServiceProvider.GetService<ITrackEnrollmentService>());
         Assert.NotNull(scope.ServiceProvider.GetService<ICodeforcesChallengeService>());
         Assert.NotNull(scope.ServiceProvider.GetService<IGitHubTaskAdminService>());
+        Assert.NotNull(scope.ServiceProvider.GetService<IProblemVerifier>());
+        Assert.NotNull(scope.ServiceProvider.GetService<IModuleProblemVerificationService>());
     }
 }

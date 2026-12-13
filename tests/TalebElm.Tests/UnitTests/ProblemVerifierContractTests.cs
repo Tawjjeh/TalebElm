@@ -26,7 +26,7 @@ public class ProblemVerifierContractTests
         using var cts = new CancellationTokenSource();
         var verifier = new FakeProblemVerifier();
 
-        await verifier.VerifyAsync(Guid.NewGuid(), Guid.NewGuid(), cts.Token);
+        await verifier.VerifyAsync(Guid.NewGuid(), Guid.NewGuid(), "owner/repo", cts.Token);
 
         Assert.Equal(cts.Token, verifier.ReceivedToken);
     }
@@ -36,7 +36,7 @@ public class ProblemVerifierContractTests
         public CancellationToken ReceivedToken;
 
         public Task<VerificationOutcome> VerifyAsync(
-            Guid userId, Guid moduleProblemId, CancellationToken ct = default)
+            Guid userId, Guid moduleProblemId, string repositoryName, CancellationToken ct = default)
         {
             ReceivedToken = ct;
             return Task.FromResult(new VerificationOutcome(

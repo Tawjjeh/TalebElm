@@ -1,6 +1,6 @@
 # Feature Specification: Automated GitHub Task Verification
 
-> **Status discipline:** `GitHubTask`, `TaskVersion`, their repositories, the `AdminOnly` authoring service and endpoints (`/api/admin/tasks*`), the `ModuleProblem.GitHubTaskId` constraint, `UserProblemCompletion`, GitHub OAuth account linking (`POST /api/users/me/external-accounts/github/start` and `GET /api/auth/github/callback`), the `IGitHubClient` contract, and its Infrastructure implementation are **Implemented**. The verification services and learner verification endpoints remain **Target** (Phase 3).
+> **Status discipline:** `GitHubTask`, `TaskVersion`, their repositories, the `AdminOnly` authoring service and endpoints (`/api/admin/tasks*`), the `ModuleProblem.GitHubTaskId` constraint, `UserProblemCompletion`, GitHub OAuth account linking (`POST /api/users/me/external-accounts/github/start` and `GET /api/auth/github/callback`), the `IGitHubClient` contract, its Infrastructure implementation, and `POST /api/module-problems/{moduleProblemId}/verify` are **Implemented**. The endpoint checks linked GitHub ownership, latest default-branch workflow conclusion, workflow/tests SHAs, records the accepted `TaskVersion`, and runs progression atomically. Template-origin metadata and milestone verification remain **Target**.
 > Adheres strictly to the **Zero Manual Gating** principle: all verification is executed automatically by the server.
 
 ---
@@ -81,19 +81,19 @@ To avoid schema duplication between Codeforces algorithmic problems and GitHub t
 
 ## 3. Step-by-Step Verification Algorithm
 
-When a learner triggers `POST /api/tasks/{taskId}/verify` with their repository name:
+When a learner triggers `POST /api/module-problems/{moduleProblemId}/verify` with `{ "repositoryName": "owner/repo" }`:
 
 1. **Verify Identity Linkage:**
    - Resolve authenticated `UserId`.
    - Retrieve `UserExternalAccount` where `Platform == GitHub` and `VerificationStatus == Verified`. If absent, return `400 Bad Request` ("Link your GitHub account first").
 2. **Fetch Repository Metadata:**
    - Call GitHub REST API: `GET /repos/{owner}/{repo}` via `IGitHubClient`.
-   - Ensure repository exists and is public (`private == false`).
+   - Ensure repository exists.
    - Validate ownership: `response.owner.id` must strictly match the stored numeric `ExternalNumericId`.
-   - Validate provenance: `response.template_repository.full_name` must equal `TaskVersion.TemplateRepoFullName`.
+   - Template-origin validation remains target until `IGitHubClient` exposes GitHub template-origin metadata.
 3. **Verify CI Workflow Run:**
    - Call GitHub REST API: `GET /repos/{owner}/{repo}/actions/runs?branch={default_branch}&event=push`.
-   - Locate the latest run for the workflow corresponding to `.github/workflows/test.yml`.
+   - Read the latest run for the configured workflow on the default branch.
    - Assert `run.status == "completed"` and `run.conclusion == "success"`.
    - Extract `head_commit_sha = run.head_sha`.
 4. **Assert Cryptographic File Integrity:**
@@ -203,4 +203,4 @@ public interface IGitHubClient
 - [ ] Successful task completion triggers module unlock evaluation inside the same `UnitOfWork` transaction.
 
 ## Decision 35 update
-`TaskVersionStatus` replaces `IsActive`/`CurrentVersionId`. `VerifyRepositoryAsync` lives in `ITaskVerificationService`; callers record the outcome. Replace `POST /api/tasks/{id}/verify` with `POST /api/module-problems/{moduleProblemId}/verify`, while keeping the milestone verify route.
+`TaskVersionStatus` replaces `IsActive`/`CurrentVersionId`. `VerifyRepositoryAsync` lives in `ITaskVerificationService`; callers record the outcome. `POST /api/module-problems/{moduleProblemId}/verify` is implemented; the milestone verify route remains target.

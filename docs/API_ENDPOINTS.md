@@ -101,7 +101,7 @@ Both lesson read routes are live and documented in section 1: `GET /api/modules/
 | POST | `/api/users/me/external-accounts/github/start` | None | `{ authorizeUrl }` with signed single-use 10-minute `state` | 200, 401, 404, 409, 503 |
 | GET | `/api/auth/github/callback` | OAuth code & state | Redirect (`302`) to frontend after linking immutable numeric GitHub id | 302, 400, 409, 503 |
 | POST | `/api/modules/{moduleId}/problems/verify` | None | Solves summary & module completion state | 200, 400, 401, 403, 429, 503 |
-| POST | `/api/module-problems/{moduleProblemId}/verify` | Verify task request (repoName) | Task completion response & unlock state | 200, 400, 401, 403, 429, 503 |
+| POST | `/api/module-problems/{moduleProblemId}/verify` | StudentOnly; `{ "repositoryName": "owner/repo" }`; verifies ownership, workflow conclusion, and pinned workflow/tests SHAs, then records completion and checks progression | 200, 400, 401, 403 (locked/wrong owner), 404 (unknown problem), 429 (per-user limit), 503 (GitHub outage). Failures do not write learner state. |
 | POST | `/api/admin/modules/{moduleId}/problems` | Problem creation DTO | Created problem DTO | 201, 400, 401, 403 |
 | POST | `/api/admin/tasks` | Task creation DTO | Created task DTO | 201, 400, 401, 403 |
 
