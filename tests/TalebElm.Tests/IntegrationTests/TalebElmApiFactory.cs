@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Net;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
@@ -16,7 +19,7 @@ namespace TalebElm.Tests.IntegrationTests;
 /// in-memory SQLite database. No external identity provider or database file is
 /// used.
 /// </summary>
-public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
+public class TalebElmApiFactory : WebApplicationFactory<Program>
 {
     public const string JwtKey = "IntegrationTestsOnlySecretKey1234567890";
     public const string JwtIssuer = "TalebElm.Tests";
@@ -24,6 +27,7 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
 
     private readonly string _connectionString;
     private readonly SqliteConnection _keepAlive;
+    private readonly int _loginRateLimitPermit;
     private Guid _publishedTrackId;
     private Guid _draftTrackId;
     private Guid _unlockedModuleId;
@@ -38,7 +42,13 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
     private Guid _lockedExamId;
 
     public TalebElmApiFactory()
+        : this(loginRateLimitPermit: 1_000)
     {
+    }
+
+    protected TalebElmApiFactory(int loginRateLimitPermit)
+    {
+        _loginRateLimitPermit = loginRateLimitPermit;
         _connectionString =
             $"Data Source=file:talebelm-tests-{Guid.NewGuid():N}?mode=memory&cache=shared";
         _keepAlive = new SqliteConnection(_connectionString);
@@ -94,6 +104,12 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Jwt:Audience", JwtAudience);
         builder.UseSetting("Jwt:AccessTokenMinutes", "60");
         builder.UseSetting("Jwt:ClockSkewSeconds", "0");
+        builder.UseSetting(
+            "LoginRateLimit:PermitLimit",
+            _loginRateLimitPermit.ToString(CultureInfo.InvariantCulture));
+        builder.UseSetting("LoginRateLimit:WindowSeconds", "60");
+        builder.ConfigureServices(services =>
+            services.AddSingleton<IStartupFilter, TestRemoteIpStartupFilter>());
     }
 
     protected override IHost CreateHost(IHostBuilder builder)
@@ -270,4 +286,27 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
         if (disposing)
             _keepAlive.Dispose();
     }
+}
+
+internal sealed class TestRemoteIpStartupFilter : IStartupFilter
+{
+    public const string RemoteIpHeaderName = "X-Test-Remote-IP";
+
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next)
+        => app =>
+        {
+            app.Use(async (context, nextMiddleware) =>
+            {
+                var remoteIpValue = context.Request.Headers.TryGetValue(RemoteIpHeaderName, out var values)
+                    ? values.FirstOrDefault()
+                    : null;
+
+                if (IPAddress.TryParse(remoteIpValue, out var remoteIp))
+                    context.Connection.RemoteIpAddress = remoteIp;
+
+                await nextMiddleware();
+            });
+
+            next(app);
+        };
 }

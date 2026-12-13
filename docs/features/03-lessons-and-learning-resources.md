@@ -74,7 +74,7 @@ The database currently enforces required `Title` (max 200), optional `Citation` 
 - A Lesson can have zero or more resources, returned in `Order`.
 - A resource has a readable title and either a valid URL or a citation.
 - A URL resource is rejected with `400` when its URL is missing, relative, or not `http`/`https`.
-- Deleting a Lesson follows an explicit resource-delete rule.
+- Deleting a Lesson removes its `LessonResource` links and keeps the shared `Resource` rows.
 - Tests cover no resources, multiple ordered resources, URL resources, and citation-only resources.
 
 ## Shared Resource update (Target)

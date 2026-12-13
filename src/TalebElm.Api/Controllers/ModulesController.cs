@@ -26,6 +26,31 @@ public class ModulesController(ILessonService lessonService, IExamService examSe
     }
 
     /// <summary>
+    /// Retrieves the learner-safe view of a module's exam.
+    /// </summary>
+    /// <param name="moduleId">The unique identifier of the module.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <response code="200">Returns the module's exam without the answer key.</response>
+    /// <response code="401">The learner is not authenticated.</response>
+    /// <response code="403">The module is locked for the learner.</response>
+    /// <response code="404">The module has no exam.</response>
+    [HttpGet("{moduleId:guid}/exam")]
+    [Authorize(Policy = "StudentOnly")]
+    [ProducesResponseType(typeof(ExamDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetExam(Guid moduleId, CancellationToken ct = default)
+    {
+        var learnerId = GetLearnerId();
+        if (learnerId is null)
+            return Unauthorized();
+
+        var exam = await examService.GetDetailByModuleForLearnerAsync(learnerId.Value, moduleId, ct);
+        return Ok(exam);
+    }
+
+    /// <summary>
     /// Creates a new lesson within a module and shifts sibling orders atomically.
     /// </summary>
     /// <param name="moduleId">The parent module identifier.</param>
@@ -53,31 +78,6 @@ public class ModulesController(ILessonService lessonService, IExamService examSe
 
         var created = await lessonService.CreateAsync(effectiveRequest, HttpContext.RequestAborted);
         return Created($"/api/lessons/{created.Id}", created);
-    }
-
-    /// <summary>
-    /// Retrieves the learner-safe view of a module's exam.
-    /// </summary>
-    /// <param name="moduleId">The unique identifier of the module.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <response code="200">Returns the module's exam without the answer key.</response>
-    /// <response code="401">The learner is not authenticated.</response>
-    /// <response code="403">The module is locked for the learner.</response>
-    /// <response code="404">The module has no exam.</response>
-    [HttpGet("{moduleId:guid}/exam")]
-    [Authorize(Policy = "StudentOnly")]
-    [ProducesResponseType(typeof(ExamDetailResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetExam(Guid moduleId, CancellationToken ct = default)
-    {
-        var learnerId = GetLearnerId();
-        if (learnerId is null)
-            return Unauthorized();
-
-        var exam = await examService.GetDetailByModuleForLearnerAsync(learnerId.Value, moduleId, ct);
-        return Ok(exam);
     }
 
     private Guid? GetLearnerId()

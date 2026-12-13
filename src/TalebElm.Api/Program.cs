@@ -4,6 +4,8 @@ using Microsoft.OpenApi;
 using TalebElm.Api.BackgroundServices;
 using TalebElm.Api.Authentication;
 using TalebElm.Api.Middlewares;
+using TalebElm.Api.Networking;
+using TalebElm.Api.RateLimiting;
 using TalebElm.Api.Services;
 using TalebElm.Application;
 using TalebElm.Application.DTOs;
@@ -69,6 +71,8 @@ builder.Services
 
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApplication();
+builder.Services.AddLoginRateLimiting(builder.Configuration);
+builder.Services.AddTrustedProxyForwardedHeaders(builder.Configuration);
 builder.Services.Configure<LinkHealthCheckOptions>(
     builder.Configuration.GetSection(LinkHealthCheckOptions.SectionName));
 builder.Services.AddHostedService<LinkHealthCheckHostedService>();
@@ -102,6 +106,10 @@ if (app.Environment.IsDevelopment())
 // Configure the HTTP request pipeline.
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
+
+app.UseTrustedProxyForwardedHeaders();
+app.UseMiddleware<LoginRateLimitKeyMiddleware>();
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
