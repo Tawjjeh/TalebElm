@@ -19,6 +19,9 @@ public sealed class AuthService(
 {
     private const string InvalidCredentialsMessage = "Invalid email or password.";
 
+    // Verified against when the email is unknown, so both failures cost one hash check.
+    private static string? _unknownUserHash;
+
     public async Task<AuthTokenResponse> RegisterAsync(RegisterRequestDTO request, CancellationToken ct = default)
     {
         var normalized = new RegisterRequestDTO(
@@ -61,7 +64,10 @@ public sealed class AuthService(
         await loginValidator.ValidateAndThrowAsync(normalized, ct);
 
         var user = await unitOfWork.Users.GetByEmailAsync(normalized.Email, ct);
-        if (user is null || !passwordHasher.VerifyHashedPassword(user.PasswordHash, normalized.Password))
+        var hash = user?.PasswordHash
+            ?? (_unknownUserHash ??= passwordHasher.HashPassword(Guid.NewGuid().ToString()));
+        var passwordMatches = passwordHasher.VerifyHashedPassword(hash, normalized.Password);
+        if (user is null || !passwordMatches)
             throw new UnauthorizedException(InvalidCredentialsMessage);
 
         var (token, expiresAt) = jwtTokenGenerator.GenerateAccessToken(user);

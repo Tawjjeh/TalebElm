@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using TalebElm.Api.Authentication;
 using TalebElm.Application.DTOs.Requests;
+using TalebElm.Application.Services.Abstraction;
 using TalebElm.Application.Services.Concrete;
 using TalebElm.Application.Validators;
 using TalebElm.Domain.Enums;
@@ -15,7 +16,7 @@ public class AuthServiceTests : SqliteTestBase
 {
     private static readonly DateTimeOffset FixedUtc = new(2026, 12, 12, 14, 0, 0, TimeSpan.Zero);
 
-    private AuthService CreateService()
+    private AuthService CreateService(IPasswordHasher? passwordHasher = null)
     {
         var clock = new FixedTimeProvider(FixedUtc);
         var jwtOptions = Microsoft.Extensions.Options.Options.Create(new JwtOptions
@@ -29,7 +30,7 @@ public class AuthServiceTests : SqliteTestBase
 
         return new AuthService(
             new UnitOfWork(DbContext),
-            new PasswordHasher(),
+            passwordHasher ?? new PasswordHasher(),
             new JwtTokenGenerator(jwtOptions, clock),
             new RegisterRequestValidator(),
             new LoginRequestValidator(),
@@ -104,6 +105,18 @@ public class AuthServiceTests : SqliteTestBase
     }
 
     [Fact]
+    public async Task LoginAsync_UnknownEmail_StillVerifiesOnePasswordHash()
+    {
+        var hasher = new CountingPasswordHasher();
+        var service = CreateService(hasher);
+
+        await Assert.ThrowsAsync<UnauthorizedException>(
+            () => service.LoginAsync(new LoginRequestDTO("nobody@example.com", "SecurePass123")));
+
+        Assert.Equal(1, hasher.VerifyCount);
+    }
+
+    [Fact]
     public async Task RegisterAndLogin_WithInvalidInput_ThrowValidationException()
     {
         var service = CreateService();
@@ -113,5 +126,20 @@ public class AuthServiceTests : SqliteTestBase
 
         await Assert.ThrowsAsync<FluentValidation.ValidationException>(() =>
             service.LoginAsync(new LoginRequestDTO("not-an-email", "")));
+    }
+
+    private sealed class CountingPasswordHasher : IPasswordHasher
+    {
+        private readonly PasswordHasher _inner = new();
+
+        public int VerifyCount { get; private set; }
+
+        public string HashPassword(string password) => _inner.HashPassword(password);
+
+        public bool VerifyHashedPassword(string hashedPassword, string providedPassword)
+        {
+            VerifyCount++;
+            return _inner.VerifyHashedPassword(hashedPassword, providedPassword);
+        }
     }
 }
