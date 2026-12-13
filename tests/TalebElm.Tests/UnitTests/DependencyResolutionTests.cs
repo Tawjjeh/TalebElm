@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using TalebElm.Application;
 using TalebElm.Application.Services.Abstraction;
 using TalebElm.Application.DTOs;
+using TalebElm.Application.DTOs.Requests;
 using TalebElm.Domain.Interfaces;
 using TalebElm.Infrastructure;
 
@@ -25,6 +26,7 @@ public class DependencyResolutionTests
         services.AddInfrastructure(configuration);
         services.AddApplication();
         services.AddScoped<ICurrentUserService>(_ => new Moq.Mock<ICurrentUserService>().Object);
+        services.AddSingleton<IJwtTokenGenerator>(_ => new Moq.Mock<IJwtTokenGenerator>().Object);
 
         return services.BuildServiceProvider();
     }
@@ -39,11 +41,16 @@ public class DependencyResolutionTests
         Assert.NotNull(sp.GetRequiredService<ITrackService>());
         Assert.NotNull(sp.GetRequiredService<IModuleService>());
         Assert.NotNull(sp.GetRequiredService<ILessonService>());
+        Assert.NotNull(sp.GetRequiredService<ILessonResourceService>());
         Assert.NotNull(sp.GetRequiredService<IExamService>());
         Assert.NotNull(sp.GetRequiredService<IUserService>());
+        Assert.NotNull(sp.GetRequiredService<IAuthService>());
         Assert.NotNull(sp.GetRequiredService<IUserProgressService>());
         Assert.NotNull(sp.GetRequiredService<ITrackEnrollmentService>());
         Assert.NotNull(sp.GetRequiredService<IResourceHubReadService>());
+        Assert.NotNull(sp.GetRequiredService<IGitHubOAuthService>());
+        Assert.NotNull(sp.GetRequiredService<IGitHubOAuthStateStore>());
+        Assert.NotNull(sp.GetRequiredService<IGitHubOAuthClient>());
         Assert.NotNull(sp.GetRequiredService<IPasswordHasher>());
     }
 
@@ -80,5 +87,7 @@ public class DependencyResolutionTests
         Assert.NotNull(sp.GetRequiredService<IValidator<CreateLessonRequest>>());
         Assert.NotNull(sp.GetRequiredService<IValidator<UpdateLessonRequest>>());
         Assert.NotNull(sp.GetRequiredService<IValidator<CreateExamRequest>>());
+        Assert.NotNull(sp.GetRequiredService<IValidator<AdminCreateUserRequest>>());
+        Assert.NotNull(sp.GetRequiredService<IValidator<UpdateUserRequest>>());
     }
 }

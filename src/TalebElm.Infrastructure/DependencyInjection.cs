@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
+using TalebElm.Application.Options;
 using TalebElm.Application.Services.Abstraction;
 using TalebElm.Domain.Interfaces;
 using TalebElm.Infrastructure.Persistence;
@@ -52,6 +53,8 @@ public static class DependencyInjection
             .AddStandardResilienceHandler();
 
         services.AddHttpClient<IGitHubClient, GitHubClient>();
+        services.Configure<GitHubOAuthOptions>(configuration.GetSection(GitHubOAuthOptions.SectionName));
+        services.AddHttpClient<IGitHubOAuthClient, GitHubOAuthClient>();
         services.AddSingleton<IDnsResolver, SystemDnsResolver>();
         services.AddSingleton<PerHostRequestSpacer>();
         services.AddHttpClient<ILinkHealthChecker, LinkHealthChecker>()
