@@ -56,7 +56,6 @@ When the API runs with `ASPNETCORE_ENVIRONMENT=Development`, Swagger UI is serve
 | GET | `/api/tracks/{trackId}` | None | Track detail with ordered Modules | 200, 404 |
 | POST | `/api/tracks/{trackId}/enrollment` | None; Student comes from auth | Enrollment response | 201, 401, 404, 409 |
 
-`User` now has `PasswordHash`, `Role` (`UserRole`: `Student`/`Instructor`/`Admin`), and a `TrackEnrollments` collection; password hashing is implemented. Registration, login, and token issuance are still not implemented; the authorization policies are registered. `TrackEnrollment` persistence exists separately from `UserProgress`; the enrollment endpoint is wired as documented in section 1.
 Registration, login, JWT access-token issuance, and the `StudentOnly`/`AdminOnly` policies are wired in `AuthController` and `Program.cs`. `TrackEnrollment` persistence and enrollment endpoints are live.
 
 ### Lessons and learning sources

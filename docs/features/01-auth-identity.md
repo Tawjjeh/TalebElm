@@ -2,7 +2,7 @@
 
 ## 1. MVP Scope & Objective
 
-Create a student account and identify the student on later requests. The `User` model, `UserRole`, password hashing (PBKDF2 via ASP.NET Core Identity), repository, and unique email index exist. Login and register request DTOs/validators, JWT bearer validation, the named authorization policies, and bounded login-endpoint throttling are wired in the API; credential validation, registration, login, and token issuance are not implemented.
+Create a student account and identify the student on later requests. The `User` model, `UserRole`, password hashing (PBKDF2 via ASP.NET Core Identity), repository, unique email index, JWT bearer validation, named `StudentOnly`/`AdminOnly` policies, registration/login (`POST /api/auth/register`, `POST /api/auth/login`) with JWT access-token issuance, and bounded login-endpoint throttling are implemented.
 Create a student account and identify the student on later requests. The `User` model, `UserRole`, password hashing (PBKDF2 via ASP.NET Core Identity), repository, unique email index, JWT bearer validation, named `StudentOnly`/`AdminOnly` policies, and registration/login (`POST /api/auth/register`, `POST /api/auth/login`) with JWT access-token issuance are implemented.
 
 ## 2. Database & Domain Contract (Owned by DB/Domain Team)
@@ -55,13 +55,10 @@ public interface IUserRepository : IRepository<User>
 | `UserResponse` | Output | `Guid Id`, `string Name`, `string Email` |
 | `UserProfileResponse` | Output | `Guid Id`, `string Name`, `string Email`, `int Role`, `DateTime JoinedAt` |
 
-> Login and register request DTOs and validators exist. A token-response DTO and an authentication service do not exist yet.
 No response DTO carries a password or `PasswordHash`.
 
 ### Authentication contracts
 
-- Wire the existing `RegisterRequestDTO` into the registration endpoint.
-- Wire the existing `LoginRequestDTO` into the login endpoint; the email/password validator already exists.
 - `IAuthService.RegisterAsync` trims the name, trims and lowercases the email, rejects a duplicate email with `409`, stores a PBKDF2 hash, and always assigns `Student`.
 - `IAuthService.LoginAsync` returns the same `401` for an unknown email and a wrong password. An unknown email is still checked against a throwaway hash, so response time does not reveal whether the account exists.
 - `IJwtTokenGenerator` signs the access token from `JwtOptions`, with the user id, role, and email as claims. There is no refresh token in the MVP (Decision 1).
@@ -139,7 +136,7 @@ public interface IAuthService
 
 ### Authentication and authorization rules
 
-- `POST /api/auth/login` is protected by ASP.NET Core's built-in rate limiter, partitioned by client IP and normalized (trimmed, lowercase) email. The default limit is 5 attempts per 60-second window; rejected requests return `429 Too Many Requests` with `Retry-After`. The limit is endpoint-specific and configured under `LoginRateLimit`, which also caps the parsed request body (`MaxBodyBytes`, default 16 KiB) and email length (`MaxEmailLength`, default 256); oversized bodies return `413 Payload Too Large`. Malformed JSON is treated as an empty email partition rather than failing the request. Credential failures must remain indistinguishable (`401`) once login is implemented; the limiter must not add an account-existence signal.
+- `POST /api/auth/login` is protected by ASP.NET Core's built-in rate limiter, partitioned by client IP and normalized (trimmed, lowercase) email. The default limit is 5 attempts per 60-second window; rejected requests return `429 Too Many Requests` with `Retry-After`. The limit is endpoint-specific and configured under `LoginRateLimit`, which also caps the parsed request body (`MaxBodyBytes`, default 16 KiB) and email length (`MaxEmailLength`, default 256); oversized bodies return `413 Payload Too Large`. Malformed JSON is treated as an empty email partition rather than failing the request. Credential failures stay indistinguishable (`401`); the limiter must not add an account-existence signal.
 - Forwarded headers are disabled by default. A deployment behind a reverse proxy must enable `TrustedProxies:Enabled` and list the proxy addresses or networks under `KnownProxies`/`KnownNetworks`; `X-Forwarded-For` is ignored unless the immediate peer is explicitly trusted. Configure `ForwardLimit` to the proxy-chain length. With forwarding disabled, the limiter uses the direct connection address.
 - The built-in limiter state is per process. A multi-instance deployment needs sticky routing or a distributed limiter store; the current implementation does not share counters between API instances.
 - Password hashing (`IPasswordHasher`/`PasswordHasher`), credential validation, access-token issuance, and JWT bearer validation are implemented. No refresh token in the MVP (Decision 1).
@@ -150,8 +147,6 @@ public interface IAuthService
 
 ### Input Validation
 
-- Login and register request validators exist, but the controllers do not bind or execute them yet.
-- Email uniqueness and non-blank checks are implemented at the database boundary; the registration/login credential flow is not implemented.
 - `RegisterRequestValidator` and `LoginRequestValidator` run inside `AuthService`; a failure returns `400`.
 - Email is normalized to lowercase before the uniqueness check. The unique index still rejects a duplicate that races past it, as `409`.
 - Passwords must satisfy the password policy above; the raw password must never be logged or returned.
