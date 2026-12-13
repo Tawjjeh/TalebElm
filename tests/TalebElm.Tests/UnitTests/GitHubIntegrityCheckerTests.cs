@@ -104,6 +104,21 @@ public class GitHubIntegrityCheckerTests
     }
 
     [Fact]
+    public async Task VerifyTreeIntegrityAsync_MissingWorkflowFile_ReturnsIntegrityCheckFailed()
+    {
+        var task = CreateTask();
+        var active = CreateVersion(task.Id, TaskVersionStatus.Active);
+        var tree = CreateValidTree(workflowPath: ".github/workflows/other.yml");
+        var checker = new GitHubIntegrityChecker(ClientReturning(tree).Object);
+
+        var outcome = await checker.VerifyTreeIntegrityAsync(
+            "octocat", "my-repo", HeadCommitSha, task, [active]);
+
+        Assert.False(outcome.Success);
+        Assert.Equal(VerificationFailureReason.IntegrityCheckFailed, outcome.Reason);
+    }
+
+    [Fact]
     public async Task VerifyTreeIntegrityAsync_ActiveAndDeprecatedShareShas_PrefersActiveVersion()
     {
         var task = CreateTask();

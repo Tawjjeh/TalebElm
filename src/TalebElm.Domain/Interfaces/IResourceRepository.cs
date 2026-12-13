@@ -21,4 +21,6 @@ public interface IResourceRepository : IRepository<Resource>
     Task<IReadOnlyDictionary<Guid, int>> GetApprovedResourceCountsAsync(
         IReadOnlyCollection<Guid> technologyIds,
         CancellationToken ct = default);
+
+    void Remove(Resource entity);
 }

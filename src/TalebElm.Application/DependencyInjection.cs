@@ -28,11 +28,13 @@ public static class DependencyInjection
         services.AddScoped<IUserProgressService, UserProgressService>();
         services.AddScoped<ITrackEnrollmentService, TrackEnrollmentService>();
         services.AddScoped<IResourceHubReadService, ResourceHubReadService>();
+        services.AddScoped<IResourceHubAdminService, ResourceHubAdminService>();
         services.AddScoped<IResourceLinkHealthSweepService, ResourceLinkHealthSweepService>();
         services.AddScoped<ICodeforcesChallengeService, CodeforcesChallengeService>();
         services.AddScoped<IGitHubOAuthService, GitHubOAuthService>();
         services.AddScoped<IGitHubIntegrityChecker, GitHubIntegrityChecker>();
         services.AddScoped<IProgressionService, ProgressionService>();
+        services.AddScoped<IGitHubTaskAdminService, GitHubTaskAdminService>();
 
         return services;
     }

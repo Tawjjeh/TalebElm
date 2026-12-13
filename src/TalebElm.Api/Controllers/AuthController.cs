@@ -1,6 +1,8 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using TalebElm.Api.RateLimiting;
 using TalebElm.Application.DTOs;
 using TalebElm.Application.DTOs.Requests;
 using TalebElm.Application.Services.Abstraction;
@@ -36,11 +38,16 @@ public class AuthController(IAuthService authService, IGitHubOAuthService gitHub
     /// <response code="200">Authentication succeeded; returns the access token and safe user summary.</response>
     /// <response code="400">Email or password format failed validation.</response>
     /// <response code="401">Invalid email or password.</response>
+    /// <response code="413">The request body is larger than the configured limit.</response>
+    /// <response code="429">Too many login attempts; retry after the <c>Retry-After</c> delay.</response>
     [HttpPost("login")]
     [AllowAnonymous]
+    [EnableRateLimiting(LoginRateLimitOptions.PolicyName)]
     [ProducesResponseType(typeof(AuthTokenResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Login([FromBody] LoginRequestDTO request)
     {
         var result = await authService.LoginAsync(request, HttpContext.RequestAborted);
