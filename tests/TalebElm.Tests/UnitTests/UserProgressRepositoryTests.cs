@@ -249,11 +249,10 @@ public class UserProgressRepositoryTests : SqliteTestBase
             .Returns(_repository);
 
         var problemRepository = new Mock<IModuleProblemRepository>();
-        problemRepository.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new List<ModuleProblem>());
+        problemRepository
+            .Setup(r => r.GetRequiredProblemCountsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, (int Total, int Completed)>());
         var completionRepository = new Mock<IUserProblemCompletionRepository>();
-        completionRepository.Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new List<UserProblemCompletion>());
 
         unitOfWork.Setup(u => u.ModuleProblems).Returns(problemRepository.Object);
         unitOfWork.Setup(u => u.UserProblemCompletions).Returns(completionRepository.Object);
