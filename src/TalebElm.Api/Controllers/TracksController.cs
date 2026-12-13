@@ -22,9 +22,12 @@ public class TracksController(
     /// <param name="ct">Cancels the request.</param>
     /// <response code="200">Returns the requested page of tracks.</response>
     /// <response code="400">The page or page size is outside the allowed range.</response>
+    /// <response code="401">The caller is not authenticated as a student.</response>
     [HttpGet]
+    [Authorize(Policy = "StudentOnly")]
     [ProducesResponseType(typeof(PagedTracksResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Get(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
