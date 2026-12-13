@@ -9,8 +9,12 @@ This page separates routes currently declared in `TalebElm.Api` from the routes 
 | GET | `/api/health` | Returns `200 OK` with `healthy`. |
 | POST | `/api/auth/register` | Anonymous; registers a new `Student` account (`RegisterRequestDTO`), trims/lowercases email, hashes password via PBKDF2, returns `201` with `AuthTokenResponse` (JWT access token + safe `UserResponse`), `400` on validation failure, or `409` on duplicate email. |
 | POST | `/api/auth/login` | Anonymous; verifies credentials (`LoginRequestDTO`), returns `200` with `AuthTokenResponse`, `400` on invalid payload, or `401` identically for unknown email or wrong password. |
-| GET | `/api/users` | Declared, action has no parameters and throws domain `NotImplementedException`. |
-| POST | `/api/users` | Declared, action has no request parameter and throws domain `NotImplementedException`. |
+| GET | `/api/users/me` | Authenticated; returns caller's own `UserProfileResponse` (`200`, `401`, `404`). |
+| GET | `/api/users` | `AdminOnly`; returns paged `UserProfileResponse` items (`200`, `400`, `401`, `403`). |
+| GET | `/api/users/{id}` | Own user or `AdminOnly`; returns `UserProfileResponse` (`200`, `401`, `403`, `404`). |
+| POST | `/api/users` | `AdminOnly`; creates a user with PBKDF2-hashed password and role (`201`, `400`, `401`, `403`, `409`). |
+| PUT | `/api/users/{id}` | `AdminOnly`; updates name, normalized email, and role (`200`, `400`, `401`, `403`, `404`, `409`). |
+| DELETE | `/api/users/{id}` | `AdminOnly`; deletes a user when no enrollments or progress exist (`204`, `401`, `403`, `404`, `409`). |
 | GET | `/api/tracks` | Returns paged published tracks (`PagedTracksResponse`) with `page` and `pageSize` query params; validates pagination rules. |
 | GET | `/api/hub/technologies` | Public, anonymous; returns top-level categories. |
 | GET | `/api/hub/technologies/{**slugPath}` | Public, anonymous; resolves nested technology paths and returns children plus approved resources. |
@@ -21,14 +25,20 @@ This page separates routes currently declared in `TalebElm.Api` from the routes 
 | POST | `/api/tracks` | `TrackService` create exists, but the action binds `CreateTrackRequest` and still throws domain `NotImplementedException`; it is not wired. |
 | GET | `/api/modules/{moduleId}/lessons` | Returns the ordered lesson summaries of a Module in a published Track that the student has unlocked (`LessonResponse`); `404` for a missing Module or an unpublished Track, `403` when the Module is not unlocked. Requires the `StudentOnly` policy. |
 | GET | `/api/lessons/{lessonId}` | Returns a lesson with its ordered resources (`LessonDetailResponse`); `404` for a missing lesson or one in an unpublished Track, `403` when the Module is not unlocked. Requires the `StudentOnly` policy. |
-| GET | `/api/exams/{id}` | Declared as a placeholder; throws domain `NotImplementedException`. |
+| GET | `/api/modules/{moduleId}/exam` | Returns the module's exam as a learner-safe `ExamDetailResponse` (no `IsCorrect`); `StudentOnly`, `403` when the module is locked for the learner, `404` when the module has no exam. |
+| POST | `/api/lessons/{lessonId}/resources` | Admin-only (`AdminOnly`); adds a learning resource (`CreateLessonResourceRequest`, validated for absolute `http`/`https` URL and non-empty `Url` or `Citation`) and shifts sibling orders atomically; returns `201`, `400`, `401`, `403`, `404`. |
+| PUT | `/api/lessons/{lessonId}/resources/{resourceId}` | Admin-only (`AdminOnly`); updates a lesson resource (`UpdateLessonResourceRequest`) and reorders siblings atomically when `Order` changes; returns `200`, `400`, `401`, `403`, `404`. |
+| DELETE | `/api/lessons/{lessonId}/resources/{resourceId}` | Admin-only (`AdminOnly`); removes a resource link from a lesson and compacts remaining sibling orders to `1..N`; returns `204`, `401`, `403`, `404`. |
+| GET | `/api/exams/{id}` | Returns the learner-safe `ExamDetailResponse` (no `IsCorrect`); `StudentOnly`, `403` when the module is locked for the learner, `404` when the exam is not found. |
 | POST | `/api/exams` | Declared as a placeholder; throws domain `NotImplementedException`. (`ExamService.CreateAsync` is implemented with nested questions, validation, and 404/409 checks; controller wiring is a separate issue.) |
-| POST | `/api/exams/{id}/submit` | Binds `SubmitExamAnswersRequest`, throws domain `NotImplementedException` (`ExamService.SubmitAsync` is implemented; controller wiring tracked in #255). |
-| GET | `/api/progress/me` | Returns `501 Not Implemented`. |
-| GET | `/api/progress/me/tracks/{trackId}` | Returns `501 Not Implemented`. |
+| POST | `/api/exams/{id}/submit` | Submits answers via `ExamService.SubmitAsync` (server-side grading, `StudentOnly`); the route id is authoritative over the body's `ExamId`. Returns `200` with `ExamResultResponse`, `403` when the module is locked, `404` when the exam is not found. |
+| GET | `/api/progress/me` | Returns the authenticated Student's progress summaries via `IUserProgressService.GetMyProgressAsync` (`ProgressResponse` list); returns `200 OK`, `401`, and `403`. Requires the `StudentOnly` policy. |
+| GET | `/api/progress/me/tracks/{trackId}` | Returns the student's progress for one Track via `IUserProgressService.GetByTrackAsync` (`ProgressResponse` list); returns `200 OK`, `401`, and `403`; `404 Not Found` for an unknown Track. Requires the `StudentOnly` policy. |
 | POST | `/api/progress/unlock` | Admin-only manual module unlock (`AdminUnlockModuleRequest`); creates the progress row unlocked if missing, unlocks it in place if locked, no-op if already unlocked. Logs the audit event (admin, learner, module ids only). Returns `200` with `ProgressResponse`, `404` when the learner (as a Student) or module is not found. |
+| POST | `/api/users/me/external-accounts/github/start` | Student-only (`StudentOnly`); returns `{ authorizeUrl }` containing a signed, single-use 10-minute OAuth `state` bound to the authenticated user (`GitHubOAuthStartResponse`); `401`, `404`, `409` if already linked, `503` if OAuth is not configured. |
+| GET | `/api/auth/github/callback` | Anonymous; validates and consumes the single-use `state` (`400` if missing/tampered/expired/reused), exchanges `code` via `IGitHubOAuthClient`, persists `UserExternalAccount` (`Platform = GitHub`, `ExternalNumericId`, `Handle`, `Status = Verified`, `VerifiedAtUtc`), discards the access token immediately without logging or storing it, and redirects (`302`) to the configured frontend URL (`409` on conflict, `503` on GitHub outage). |
 
-There is no registration endpoint or student-facing exam grading in the current API project. Authentication is configured in `Program.cs`; the `StudentOnly` and `AdminOnly` policies are registered, and controllers read the student id from the authenticated claims.
+Authentication is configured in `Program.cs`; the `StudentOnly` and `AdminOnly` policies are registered, and controllers read the student id from the authenticated claims.
 
 ### OpenAPI in development
 
@@ -72,8 +82,8 @@ Both lesson read routes are live and documented in section 1: `GET /api/modules/
 | GET | `/api/modules/{moduleId}/problems` | None | Ordered module problems list | 200, 401, 403, 404 |
 | POST | `/api/users/me/external-accounts/codeforces` | Link request (handle) | Account details with challenge instructions | 201, 400, 401, 409 |
 | POST | `/api/users/me/external-accounts/codeforces/verify` | None | Verified account details | 200, 400, 401, 404, 503 |
-| GET | `/api/auth/github` | None | Redirect to GitHub OAuth authorize URL | 302 |
-| GET | `/api/auth/github/callback` | OAuth code & state | Identity linked confirmation | 200, 400, 401, 503 |
+| POST | `/api/users/me/external-accounts/github/start` | None | `{ authorizeUrl }` with signed single-use 10-minute `state` | 200, 401, 404, 409, 503 |
+| GET | `/api/auth/github/callback` | OAuth code & state | Redirect (`302`) to frontend after linking immutable numeric GitHub id | 302, 400, 409, 503 |
 | POST | `/api/modules/{moduleId}/problems/verify` | None | Solves summary & module completion state | 200, 400, 401, 403, 429, 503 |
 | POST | `/api/module-problems/{moduleProblemId}/verify` | Verify task request (repoName) | Task completion response & unlock state | 200, 400, 401, 403, 429, 503 |
 | POST | `/api/admin/modules/{moduleId}/problems` | Problem creation DTO | Created problem DTO | 201, 400, 401, 403 |

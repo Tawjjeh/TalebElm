@@ -104,12 +104,12 @@ public interface IUserService
 |---|---|---|---|---|
 | `POST` | `/api/auth/register` | `RegisterRequestDTO` | `AuthTokenResponse` | Implemented (`AllowAnonymous`): `201`, `400`, `409` |
 | `POST` | `/api/auth/login` | `LoginRequestDTO` | `AuthTokenResponse` | Implemented (`AllowAnonymous`): `200`, `400`, `401` |
-| `GET` | `/api/users` | — | `UserResponse[]` (planned) | Throws domain `NotImplementedException` |
-| `GET` | `/api/users/{id}` | — | `UserResponse` (planned) | Planned: `200`, `404` |
-| `POST` | `/api/users` | `CreateUserRequest` (exists) | `UserResponse` (planned) | Throws domain `NotImplementedException`; the action currently takes no body |
-| `POST` | `/api/auth/register` | `RegisterRequest` (planned) | `AuthTokenResponse` or `UserResponse` (planned) | Planned: `201`, `400`, `409` |
-| `PUT` | `/api/users/{id}` | `UpdateUserRequest` (planned) | `UserResponse` (planned) | Planned: `200`, `400`, `403`, `404` |
-| `DELETE` | `/api/users/{id}` | — | — | Planned: `204`, `403`, `404` |
+| `GET` | `/api/users/me` | — | `UserProfileResponse` | Implemented (`[Authorize]`): `200`, `401`, `404` |
+| `GET` | `/api/users` | `page`, `pageSize` | `PagedResult<UserProfileResponse>` | Implemented (`AdminOnly`): `200`, `400`, `401`, `403` |
+| `GET` | `/api/users/{id}` | — | `UserProfileResponse` | Implemented (self or `AdminOnly`): `200`, `401`, `403`, `404` |
+| `POST` | `/api/users` | `AdminCreateUserRequest` | `UserProfileResponse` | Implemented (`AdminOnly`): `201`, `400`, `401`, `403`, `409` |
+| `PUT` | `/api/users/{id}` | `UpdateUserRequest` | `UserProfileResponse` | Implemented (`AdminOnly`): `200`, `400`, `401`, `403`, `404`, `409` |
+| `DELETE` | `/api/users/{id}` | — | — | Implemented (`AdminOnly`): `204`, `401`, `403`, `404`, `409` |
 
 ### Authentication and authorization rules
 
