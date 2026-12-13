@@ -8,7 +8,7 @@ This page separates routes currently declared in `TalebElm.Api` from the routes 
 |---|---|---|
 | GET | `/api/health` | Returns `200 OK` with `healthy`. |
 | POST | `/api/auth/register` | Anonymous; registers a new `Student` account (`RegisterRequestDTO`), trims/lowercases email, hashes password via PBKDF2, returns `201` with `AuthTokenResponse` (JWT access token + safe `UserResponse`), `400` on validation failure, or `409` on duplicate email. |
-| POST | `/api/auth/login` | Anonymous; verifies credentials (`LoginRequestDTO`), returns `200` with `AuthTokenResponse`, `400` on invalid payload, or `401` identically for unknown email or wrong password. |
+| POST | `/api/auth/login` | Anonymous; verifies credentials (`LoginRequestDTO`), returns `200` with `AuthTokenResponse`, `400` on invalid payload, or `401` identically for unknown email or wrong password. Endpoint-only rate limiting returns `429` with `Retry-After` after 5 attempts (default) per client IP and normalized email in a 60-second window; bodies above `LoginRateLimit:MaxBodyBytes` return `413`. Forwarded headers are honoured only for explicitly configured trusted proxies. |
 | GET | `/api/users/me` | Authenticated; returns caller's own `UserProfileResponse` (`200`, `401`, `404`). |
 | GET | `/api/users` | `AdminOnly`; returns paged `UserProfileResponse` items (`200`, `400`, `401`, `403`). |
 | GET | `/api/users/{id}` | Own user or `AdminOnly`; returns `UserProfileResponse` (`200`, `401`, `403`, `404`). |
@@ -24,7 +24,10 @@ This page separates routes currently declared in `TalebElm.Api` from the routes 
 | POST | `/api/tracks/{trackId}/enrollment` | Enrolls the authenticated student (`StudentOnly` policy); returns `201` with `EnrollmentResponse` (`404` for a missing track, `409` for a duplicate enrollment). |
 | POST | `/api/tracks` | `TrackService` create exists, but the action binds `CreateTrackRequest` and still throws domain `NotImplementedException`; it is not wired. |
 | GET | `/api/modules/{moduleId}/lessons` | Returns the ordered lesson summaries of a Module in a published Track that the student has unlocked (`LessonResponse`); `404` for a missing Module or an unpublished Track, `403` when the Module is not unlocked. Requires the `StudentOnly` policy. |
+| POST | `/api/modules/{moduleId}/lessons` | Admin-only (`AdminOnly`); creates a lesson (`CreateLessonRequest`) with `Lesson.Type` and atomically shifts sibling `Order` values (`SiblingOrdering.PrepareInsert`); returns `201` with `LessonDetailResponse`, `400` on validation/order errors, or `404` for a missing parent Module. |
 | GET | `/api/lessons/{lessonId}` | Returns a lesson with its ordered resources (`LessonDetailResponse`); `404` for a missing lesson or one in an unpublished Track, `403` when the Module is not unlocked. Requires the `StudentOnly` policy. |
+| PUT | `/api/lessons/{lessonId}` | Admin-only (`AdminOnly`); updates a lesson (`UpdateLessonRequest`), persisting `Lesson.Type` and shifting sibling `Order` values atomically when `Order` changes; returns `200` with `LessonDetailResponse`, `400` on invalid input/order/cross-module move, or `404` when missing. |
+| DELETE | `/api/lessons/{lessonId}` | Admin-only (`AdminOnly`); deletes a lesson, removes its `LessonResource` rows, and compacts remaining sibling lessons' `Order` to `1..N` in one transaction; returns `204` or `404`. |
 | GET | `/api/modules/{moduleId}/exam` | Returns the module's exam as a learner-safe `ExamDetailResponse` (no `IsCorrect`); `StudentOnly`, `403` when the module is locked for the learner, `404` when the module has no exam. |
 | POST | `/api/lessons/{lessonId}/resources` | Admin-only (`AdminOnly`); adds a learning resource (`CreateLessonResourceRequest`, validated for absolute `http`/`https` URL and non-empty `Url` or `Citation`) and shifts sibling orders atomically; returns `201`, `400`, `401`, `403`, `404`. |
 | PUT | `/api/lessons/{lessonId}/resources/{resourceId}` | Admin-only (`AdminOnly`); updates a lesson resource (`UpdateLessonResourceRequest`) and reorders siblings atomically when `Order` changes; returns `200`, `400`, `401`, `403`, `404`. |
@@ -35,14 +38,14 @@ This page separates routes currently declared in `TalebElm.Api` from the routes 
 | GET | `/api/progress/me` | Returns the authenticated Student's progress summaries via `IUserProgressService.GetMyProgressAsync` (`ProgressResponse` list); returns `200 OK`, `401`, and `403`. Requires the `StudentOnly` policy. |
 | GET | `/api/progress/me/tracks/{trackId}` | Returns the student's progress for one Track via `IUserProgressService.GetByTrackAsync` (`ProgressResponse` list); returns `200 OK`, `401`, and `403`; `404 Not Found` for an unknown Track. Requires the `StudentOnly` policy. |
 | POST | `/api/progress/unlock` | Admin-only manual module unlock (`AdminUnlockModuleRequest`); creates the progress row unlocked if missing, unlocks it in place if locked, no-op if already unlocked. Logs the audit event (admin, learner, module ids only). Returns `200` with `ProgressResponse`, `404` when the learner (as a Student) or module is not found. |
-| POST | `/api/users/me/external-accounts/github/start` | Student-only (`StudentOnly`); returns `{ authorizeUrl }` containing a signed, single-use 10-minute OAuth `state` bound to the authenticated user (`GitHubOAuthStartResponse`); `401`, `404`, `409` if already linked, `503` if OAuth is not configured. |
-| GET | `/api/auth/github/callback` | Anonymous; validates and consumes the single-use `state` (`400` if missing/tampered/expired/reused), exchanges `code` via `IGitHubOAuthClient`, persists `UserExternalAccount` (`Platform = GitHub`, `ExternalNumericId`, `Handle`, `Status = Verified`, `VerifiedAtUtc`), discards the access token immediately without logging or storing it, and redirects (`302`) to the configured frontend URL (`409` on conflict, `503` on GitHub outage). |
 | GET | `/api/admin/tasks` | Admin-only (`AdminOnly`); returns all authored `GitHubTask` definitions (`GitHubTaskResponse`). |
 | GET | `/api/admin/tasks/{taskId}` | Admin-only (`AdminOnly`); returns a `GitHubTask` definition with its `TaskVersion` releases (`GitHubTaskDetailResponse`); `404` when not found. |
 | POST | `/api/admin/tasks` | Admin-only (`AdminOnly`); creates a `GitHubTask` definition (`CreateGitHubTaskRequest`); returns `201` with `GitHubTaskResponse` or `400` on validation errors. |
 | PUT | `/api/admin/tasks/{taskId}` | Admin-only (`AdminOnly`); updates a `GitHubTask` definition (`UpdateGitHubTaskRequest`); returns `200` with `GitHubTaskResponse`, `400` on validation errors, or `404` when not found. |
 | POST | `/api/admin/tasks/{taskId}/versions` | Admin-only (`AdminOnly`); creates a pinned `TaskVersion` release (`CreateTaskVersionRequest`) enforcing 40-char hex SHAs, unique `VersionTag`, and at most one `Active` version per task; returns `201`, `400`, `404`, or `409`. |
 | PUT | `/api/admin/tasks/{taskId}/versions/{versionId}` | Admin-only (`AdminOnly`); updates a `TaskVersion` release including status transitions (`UpdateTaskVersionRequest`) while enforcing unique `VersionTag` and at most one `Active` version per task; returns `200`, `400`, `404`, or `409`. |
+| POST | `/api/users/me/external-accounts/github/start` | Student-only (`StudentOnly`); returns `{ authorizeUrl }` containing a signed, single-use 10-minute OAuth `state` bound to the authenticated user (`GitHubOAuthStartResponse`); `401`, `404`, `409` if already linked, `503` if OAuth is not configured. |
+| GET | `/api/auth/github/callback` | Anonymous; validates and consumes the single-use `state` (`400` if missing/tampered/expired/reused), exchanges `code` via `IGitHubOAuthClient`, persists `UserExternalAccount` (`Platform = GitHub`, `ExternalNumericId`, `Handle`, `Status = Verified`, `VerifiedAtUtc`), discards the access token immediately without logging or storing it, and redirects (`302`) to the configured frontend URL (`409` on conflict, `503` on GitHub outage). |
 
 Authentication is configured in `Program.cs`; the `StudentOnly` and `AdminOnly` policies are registered, and controllers read the student id from the authenticated claims.
 
@@ -57,7 +60,7 @@ When the API runs with `ASPNETCORE_ENVIRONMENT=Development`, Swagger UI is serve
 | HTTP | Route | Request | Response | Target status |
 |---|---|---|---|---|
 | POST | `/api/auth/register` | Registration request with name, email, password | User/profile response and auth result | 201, 400, 409 |
-| POST | `/api/auth/login` | Login request | Token response | 200, 400, 401 |
+| POST | `/api/auth/login` | `LoginRequestDTO` | Token response | 200, 400, 401, 413, 429 |
 | GET | `/api/tracks` | Query params: `page` (default 1), `pageSize` (default 20, max 100) | `PagedTracksResponse` with published Track summaries | 200, 400 |
 | GET | `/api/tracks/{trackId}` | None | Track detail with ordered Modules | 200, 404 |
 | POST | `/api/tracks/{trackId}/enrollment` | None; Student comes from auth | Enrollment response | 201, 401, 404, 409 |
@@ -134,7 +137,7 @@ Student-facing reads should also return a Track's Modules and Lessons only to an
 ## 3. Validation and Response Rules
 
 - Use GUID route identifiers and JSON DTOs.
-- Return 400 for invalid input, 401 for missing/invalid authentication, 403 for forbidden actions, 404 for unknown resources, and 409 for duplicate enrollment or exam-per-module conflicts.
+- Return 400 for invalid input, 401 for missing/invalid authentication, 403 for forbidden actions, 404 for unknown resources, 409 for duplicate enrollment or exam-per-module conflicts, and 429 with `Retry-After` when a rate limit rejects a request.
 - Keep controllers thin: bind HTTP input, call an Application service interface, and translate the result to HTTP. Do not put repository or progression logic in controllers.
 - `ExceptionHandlingMiddleware` is registered and maps `NotFoundException` to 404. FluentValidation failures return `400` as a problem+json envelope with the existing `detail` plus an `errors` object keyed by camelCase property name (nested segments such as `lesson.title` are preserved). Domain `ValidationException` stays on its single-`detail` path. Unique and foreign-key violations from the database (a duplicate that raced past a pre-check, or a blocked dependent delete) become `ConflictException` in `UnitOfWork.SaveChangesAsync` and so return 409. Other database failures stay 500. See [08](features/08-health-and-error-handling.md).
 - Do not document a planned route as implemented until its controller, service wiring, and behavior tests are present.
