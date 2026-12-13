@@ -34,6 +34,9 @@ public static class DependencyInjection
         services.AddScoped<IGitHubOAuthService, GitHubOAuthService>();
         services.AddScoped<IProgressionService, ProgressionService>();
         services.AddScoped<IGitHubTaskAdminService, GitHubTaskAdminService>();
+        services.AddScoped<IModuleProblemVerificationService, ModuleProblemVerificationService>();
+        services.AddScoped<ITaskVerificationService, TaskVerificationService>();
+        services.AddScoped<IProblemVerifier, ProblemVerifier>();
 
         return services;
     }
