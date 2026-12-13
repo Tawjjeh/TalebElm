@@ -31,6 +31,7 @@ public class ApplicationRegistrationTests
         services.AddApplication();
         services.AddScoped<IUnitOfWork>(_ => new Mock<IUnitOfWork>().Object);
         services.AddScoped<ICurrentUserService>(_ => new Mock<ICurrentUserService>().Object);
+        services.AddSingleton<IJwtTokenGenerator>(_ => new Mock<IJwtTokenGenerator>().Object);
 
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();
@@ -40,6 +41,7 @@ public class ApplicationRegistrationTests
         Assert.NotNull(scope.ServiceProvider.GetService<ILessonService>());
         Assert.NotNull(scope.ServiceProvider.GetService<IExamService>());
         Assert.NotNull(scope.ServiceProvider.GetService<IUserService>());
+        Assert.NotNull(scope.ServiceProvider.GetService<IAuthService>());
         Assert.NotNull(scope.ServiceProvider.GetService<IUserProgressService>());
         Assert.NotNull(scope.ServiceProvider.GetService<ITrackEnrollmentService>());
         Assert.NotNull(scope.ServiceProvider.GetService<ICodeforcesChallengeService>());

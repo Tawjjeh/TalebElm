@@ -15,4 +15,6 @@ public interface IUserRepository : IRepository<User>
         CancellationToken ct = default);
 
     void Remove(User entity);
+
+    Task<User?> GetByEmailAsync(string email, CancellationToken ct = default);
 }

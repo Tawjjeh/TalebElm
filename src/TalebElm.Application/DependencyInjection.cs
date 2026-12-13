@@ -24,6 +24,7 @@ public static class DependencyInjection
         services.AddScoped<ILessonResourceService, LessonResourceService>();
         services.AddScoped<IExamService, ExamService>();
         services.AddScoped<IUserService, UserService>();
+        services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUserProgressService, UserProgressService>();
         services.AddScoped<ITrackEnrollmentService, TrackEnrollmentService>();
         services.AddScoped<IResourceHubReadService, ResourceHubReadService>();

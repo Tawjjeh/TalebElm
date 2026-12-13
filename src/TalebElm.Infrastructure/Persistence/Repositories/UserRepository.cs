@@ -54,4 +54,8 @@ public class UserRepository(AppDbContext context) : IUserRepository
 
     public void Remove(User entity)
         => context.Users.Remove(entity);
+
+    public async Task<User?> GetByEmailAsync(string email, CancellationToken ct = default)
+        => await context.Users.FirstOrDefaultAsync(
+            u => EF.Functions.Collate(u.Email, "NOCASE") == email, ct);
 }

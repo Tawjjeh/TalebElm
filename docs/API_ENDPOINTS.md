@@ -7,7 +7,8 @@ This page separates routes currently declared in `TalebElm.Api` from the routes 
 | HTTP | Route | Current behavior |
 |---|---|---|
 | GET | `/api/health` | Returns `200 OK` with `healthy`. |
-| POST | `/api/auth/login` | Declared, no request/response DTO, throws domain `NotImplementedException`. |
+| POST | `/api/auth/register` | Anonymous; registers a new `Student` account (`RegisterRequestDTO`), trims/lowercases email, hashes password via PBKDF2, returns `201` with `AuthTokenResponse` (JWT access token + safe `UserResponse`), `400` on validation failure, or `409` on duplicate email. |
+| POST | `/api/auth/login` | Anonymous; verifies credentials (`LoginRequestDTO`), returns `200` with `AuthTokenResponse`, `400` on invalid payload, or `401` identically for unknown email or wrong password. |
 | GET | `/api/users/me` | Authenticated; returns caller's own `UserProfileResponse` (`200`, `401`, `404`). |
 | GET | `/api/users` | `AdminOnly`; returns paged `UserProfileResponse` items (`200`, `400`, `401`, `403`). |
 | GET | `/api/users/{id}` | Own user or `AdminOnly`; returns `UserProfileResponse` (`200`, `401`, `403`, `404`). |
@@ -37,7 +38,7 @@ This page separates routes currently declared in `TalebElm.Api` from the routes 
 | POST | `/api/users/me/external-accounts/github/start` | Student-only (`StudentOnly`); returns `{ authorizeUrl }` containing a signed, single-use 10-minute OAuth `state` bound to the authenticated user (`GitHubOAuthStartResponse`); `401`, `404`, `409` if already linked, `503` if OAuth is not configured. |
 | GET | `/api/auth/github/callback` | Anonymous; validates and consumes the single-use `state` (`400` if missing/tampered/expired/reused), exchanges `code` via `IGitHubOAuthClient`, persists `UserExternalAccount` (`Platform = GitHub`, `ExternalNumericId`, `Handle`, `Status = Verified`, `VerifiedAtUtc`), discards the access token immediately without logging or storing it, and redirects (`302`) to the configured frontend URL (`409` on conflict, `503` on GitHub outage). |
 
-There is no registration or login implementation in the current API project. Authentication is configured in `Program.cs`; the `StudentOnly` and `AdminOnly` policies are registered, and controllers read the student id from the authenticated claims.
+Authentication is configured in `Program.cs`; the `StudentOnly` and `AdminOnly` policies are registered, and controllers read the student id from the authenticated claims.
 
 ### OpenAPI in development
 
@@ -55,7 +56,7 @@ When the API runs with `ASPNETCORE_ENVIRONMENT=Development`, Swagger UI is serve
 | GET | `/api/tracks/{trackId}` | None | Track detail with ordered Modules | 200, 404 |
 | POST | `/api/tracks/{trackId}/enrollment` | None; Student comes from auth | Enrollment response | 201, 401, 404, 409 |
 
-`User` now has `PasswordHash`, `Role` (`UserRole`: `Student`/`Instructor`/`Admin`), and a `TrackEnrollments` collection; password hashing is implemented. Registration and login are still not implemented; the `StudentOnly` and `AdminOnly` authorization policies are wired. `TrackEnrollment` persistence exists separately from `UserProgress`; the enrollment endpoint is not wired.
+Registration, login, JWT access-token issuance, and the `StudentOnly`/`AdminOnly` policies are wired in `AuthController` and `Program.cs`. `TrackEnrollment` persistence and enrollment endpoints are live.
 
 ### Lessons and learning sources
 
