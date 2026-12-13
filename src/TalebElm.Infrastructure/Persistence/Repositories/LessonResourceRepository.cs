@@ -44,4 +44,9 @@ public class LessonResourceRepository(AppDbContext context) : ILessonResourceRep
     {
         context.LessonResources.Remove(entity);
     }
+
+    public void RemoveRange(IEnumerable<LessonResource> entities)
+    {
+        context.LessonResources.RemoveRange(entities);
+    }
 }

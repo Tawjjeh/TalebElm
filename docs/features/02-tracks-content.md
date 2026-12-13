@@ -78,7 +78,7 @@ public interface ILessonRepository : IRepository<Lesson> { }
 | `LessonResponse` | Output | `Guid Id`, `string Title`, `Guid ModuleId` |
 | `LessonDetailResponse` | Output | Lesson fields plus ordered `LessonResourceResponse` items |
 
-> `UpdateTrackRequest` is still planned. Lesson authoring (write methods on `ILessonService`) is still Target; the remaining work is tracked in #284.
+> `UpdateTrackRequest` is still planned. Admin Lesson authoring (`CreateAsync`, `UpdateAsync`, `DeleteAsync` on `ILessonService` with `AdminOnly` endpoints and `SiblingOrdering` compaction) is implemented.
 
 ### Service Interfaces
 
@@ -187,11 +187,11 @@ change a Track's status; no request body carries a status value.
 | `GET` | `/api/modules/{id}` | — | (planned) | Planned: `200`, `404` |
 | `PUT` | `/api/modules/{id}` | `UpdateModuleRequest` (planned) | `ModuleResponse` (planned) | Planned: `200`, `400`, `404`, `409` |
 | `DELETE` | `/api/modules/{id}` | — | — | Planned: `204`, `404`, `409` |
-| `GET` | `/api/modules/{id}/lessons` | — | `LessonResponse[]` ordered | Live: `200`, `401`, `403`, `404` |
-| `POST` | `/api/lessons` | (planned) | (planned) | Planned: `201`, `400` |
-| `GET` | `/api/lessons/{id}` | — | `LessonDetailResponse` with ordered resources | Live: `200`, `401`, `403`, `404` |
-| `PUT` | `/api/lessons/{id}` | `UpdateLessonRequest` (planned) | `LessonResponse` (planned) | Planned: `200`, `400`, `404`, `409` |
-| `DELETE` | `/api/lessons/{id}` | — | — | Planned: `204`, `404`, `409` |
+| `GET` | `/api/modules/{moduleId}/lessons` | — | `LessonResponse[]` ordered | Live: `200`, `401`, `403`, `404` |
+| `POST` | `/api/modules/{moduleId}/lessons` | `CreateLessonRequest` | `LessonDetailResponse` | Live (`AdminOnly`): `201`, `400`, `401`, `403`, `404` |
+| `GET` | `/api/lessons/{lessonId}` | — | `LessonDetailResponse` with ordered resources | Live: `200`, `401`, `403`, `404` |
+| `PUT` | `/api/lessons/{lessonId}` | `UpdateLessonRequest` | `LessonDetailResponse` | Live (`AdminOnly`): `200`, `400`, `401`, `403`, `404` |
+| `DELETE` | `/api/lessons/{lessonId}` | — | — | Live (`AdminOnly`): `204`, `401`, `403`, `404` |
 
 ### Endpoint behavior notes
 

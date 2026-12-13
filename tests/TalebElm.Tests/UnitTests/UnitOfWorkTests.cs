@@ -55,5 +55,7 @@ public class UnitOfWorkTests : SqliteTestBase
         Assert.NotNull(unitOfWork.Exams);
         Assert.NotNull(unitOfWork.UserProgresses);
         Assert.NotNull(unitOfWork.TrackEnrollments);
+        Assert.NotNull(unitOfWork.GitHubTasks);
+        Assert.NotNull(unitOfWork.TaskVersions);
     }
 }

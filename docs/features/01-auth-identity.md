@@ -2,6 +2,7 @@
 
 ## 1. MVP Scope & Objective
 
+Create a student account and identify the student on later requests. The `User` model, `UserRole`, password hashing (PBKDF2 via ASP.NET Core Identity), repository, unique email index, JWT bearer validation, named `StudentOnly`/`AdminOnly` policies, registration/login (`POST /api/auth/register`, `POST /api/auth/login`) with JWT access-token issuance, and bounded login-endpoint throttling are implemented.
 Create a student account and identify the student on later requests. The `User` model, `UserRole`, password hashing (PBKDF2 via ASP.NET Core Identity), repository, unique email index, JWT bearer validation, named `StudentOnly`/`AdminOnly` policies, and registration/login (`POST /api/auth/register`, `POST /api/auth/login`) with JWT access-token issuance are implemented.
 
 ## 2. Database & Domain Contract (Owned by DB/Domain Team)
@@ -125,7 +126,7 @@ public interface IAuthService
 | HTTP Method | Route | Request DTO | Response DTO | Status Codes |
 |---|---|---|---|---|
 | `POST` | `/api/auth/register` | `RegisterRequestDTO` | `AuthTokenResponse` | Implemented (`AllowAnonymous`): `201`, `400`, `409` |
-| `POST` | `/api/auth/login` | `LoginRequestDTO` | `AuthTokenResponse` | Implemented (`AllowAnonymous`): `200`, `400`, `401` |
+| `POST` | `/api/auth/login` | `LoginRequestDTO` | `AuthTokenResponse` | Implemented (`AllowAnonymous`): `200`, `400`, `401`, `413`, `429`; rate-limited per client IP and normalized email with `Retry-After` |
 | `GET` | `/api/users/me` | — | `UserProfileResponse` | Implemented (`[Authorize]`): `200`, `401`, `404` |
 | `GET` | `/api/users` | `page`, `pageSize` | `PagedResult<UserProfileResponse>` | Implemented (`AdminOnly`): `200`, `400`, `401`, `403` |
 | `GET` | `/api/users/{id}` | — | `UserProfileResponse` | Implemented (self or `AdminOnly`): `200`, `401`, `403`, `404` |
@@ -135,6 +136,9 @@ public interface IAuthService
 
 ### Authentication and authorization rules
 
+- `POST /api/auth/login` is protected by ASP.NET Core's built-in rate limiter, partitioned by client IP and normalized (trimmed, lowercase) email. The default limit is 5 attempts per 60-second window; rejected requests return `429 Too Many Requests` with `Retry-After`. The limit is endpoint-specific and configured under `LoginRateLimit`, which also caps the parsed request body (`MaxBodyBytes`, default 16 KiB) and email length (`MaxEmailLength`, default 256); oversized bodies return `413 Payload Too Large`. Malformed JSON is treated as an empty email partition rather than failing the request. Credential failures stay indistinguishable (`401`); the limiter must not add an account-existence signal.
+- Forwarded headers are disabled by default. A deployment behind a reverse proxy must enable `TrustedProxies:Enabled` and list the proxy addresses or networks under `KnownProxies`/`KnownNetworks`; `X-Forwarded-For` is ignored unless the immediate peer is explicitly trusted. Configure `ForwardLimit` to the proxy-chain length. With forwarding disabled, the limiter uses the direct connection address.
+- The built-in limiter state is per process. A multi-instance deployment needs sticky routing or a distributed limiter store; the current implementation does not share counters between API instances.
 - Password hashing (`IPasswordHasher`/`PasswordHasher`), credential validation, access-token issuance, and JWT bearer validation are implemented. No refresh token in the MVP (Decision 1).
 - `GET /api/users/{id}` is a separate read contract from list/create and throws `NotFoundException` when the user does not exist.
 - Critical user-management operations such as `PUT /api/users/{id}` and `DELETE /api/users/{id}` are `AdminOnly`. A student cannot update or delete any user.
