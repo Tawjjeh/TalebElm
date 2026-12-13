@@ -15,6 +15,9 @@ public class ProgressionService(IUnitOfWork unitOfWork) : IProgressionService
         var progress = await unitOfWork.UserProgresses.GetByUserAndModuleAsync(userId, moduleId, ct)
             ?? throw new NotFoundException($"Progress for learner {userId} was not found.");
 
+        // A locked module never unlocks its successor.
+        if (!progress.IsUnlocked)
+            throw new ForbiddenException($"Module {moduleId} is locked for learner {userId}.");
 
         // 1) hasExam / hasReq
         var hasExam = await unitOfWork.Exams.GetByModuleIdAsync(moduleId, ct) is not null;
