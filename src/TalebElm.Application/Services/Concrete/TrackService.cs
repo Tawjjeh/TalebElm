@@ -4,6 +4,7 @@ using TalebElm.Application.Services.Abstraction;
 using TalebElm.Domain.Entities;
 using TalebElm.Domain.Enums;
 using TalebElm.Domain.Interfaces;
+using DomainConflictException = TalebElm.Domain.Exceptions.ConflictException;
 using DomainNotFoundException = TalebElm.Domain.Exceptions.NotFoundException;
 using DomainValidationException = TalebElm.Domain.Exceptions.ValidationException;
 
@@ -11,7 +12,8 @@ namespace TalebElm.Application.Services.Concrete;
 
 public class TrackService(
     IUnitOfWork unitOfWork,
-    IValidator<CreateTrackRequest> validator) : ITrackService
+    IValidator<CreateTrackRequest> validator,
+    IValidator<UpdateTrackRequest> updateValidator) : ITrackService
 {
     public async Task<IReadOnlyList<TrackResponse>> GetAllAsync(CancellationToken cancellationToken = default)
     {
@@ -97,6 +99,55 @@ public class TrackService(
                     module.Order,
                     module.TrackId))
                 .ToList());
+    }
+
+    public async Task<TrackResponse> UpdateAsync(
+        Guid id,
+        UpdateTrackRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var validationResult = await updateValidator.ValidateAsync(request, cancellationToken);
+
+        if (!validationResult.IsValid)
+            throw new ValidationException(validationResult.Errors);
+
+        var track = await unitOfWork.Tracks.GetByIdAsync(id, cancellationToken);
+        if (track is null)
+            throw new DomainNotFoundException($"Track with id '{id}' was not found.");
+
+        if (track.Status != TrackStatus.Draft)
+            throw new DomainValidationException("Only draft tracks can be edited.");
+
+        track.Name = request.Name;
+        track.Description = request.Description;
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return new TrackResponse(
+            track.Id,
+            track.Name,
+            track.Description,
+            (int)track.Status);
+    }
+
+    public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var track = await unitOfWork.Tracks.GetByIdAsync(id, cancellationToken);
+        if (track is null)
+            throw new DomainNotFoundException($"Track with id '{id}' was not found.");
+
+        var modules = await unitOfWork.Modules.GetByTrackIdAsync(id, cancellationToken);
+        if (modules.Count > 0)
+            throw new DomainConflictException("A track with modules cannot be deleted.");
+
+        if (await unitOfWork.TrackEnrollments.ExistsForTrackAsync(id, cancellationToken))
+            throw new DomainConflictException("A track with enrollments cannot be deleted.");
+
+        if (await unitOfWork.UserProgresses.ExistsForTrackAsync(id, cancellationToken))
+            throw new DomainConflictException("A track with learner progress cannot be deleted.");
+
+        unitOfWork.Tracks.Remove(track);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
     public async Task PublishAsync(Guid id, CancellationToken cancellationToken = default)
