@@ -12,6 +12,7 @@ public class ModulesControllerExamTests
 {
     private readonly Mock<ILessonService> _lessonService = new();
     private readonly Mock<IExamService> _examService = new();
+    private readonly Mock<IModuleProblemService> _moduleProblemService = new();
     private readonly Guid _learnerId = Guid.NewGuid();
     private readonly Guid _moduleId = Guid.NewGuid();
 
@@ -24,7 +25,7 @@ public class ModulesControllerExamTests
         {
             User = new ClaimsPrincipal(new ClaimsIdentity(claims, "Test"))
         };
-        var controller = new ModulesController(_lessonService.Object, _examService.Object)
+        var controller = new ModulesController(_lessonService.Object, _examService.Object, _moduleProblemService.Object)
         {
             ControllerContext = new ControllerContext { HttpContext = context }
         };
@@ -54,7 +55,8 @@ public class ModulesControllerExamTests
     [Fact]
     public async Task GetExam_WithoutClaims_Returns401()
     {
-        var result = await new ModulesController(_lessonService.Object, _examService.Object).GetExam(_moduleId);
+        var result = await new ModulesController(
+            _lessonService.Object, _examService.Object, _moduleProblemService.Object).GetExam(_moduleId);
 
         Assert.IsType<UnauthorizedResult>(result);
         _examService.Verify(s => s.GetDetailByModuleForLearnerAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);

@@ -12,4 +12,6 @@ public interface IUserProblemCompletionRepository : IRepository<UserProblemCompl
     /// Optional problems are ignored.
     /// </summary>
     Task<int> CountRequiredCompletedAsync(Guid userId, Guid moduleId, CancellationToken ct = default);
+
+    Task<IReadOnlyList<UserProblemCompletion>> GetByUserAndModuleAsync(Guid userId, Guid moduleId, CancellationToken ct = default);
 }

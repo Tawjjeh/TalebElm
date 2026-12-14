@@ -1,6 +1,6 @@
 # Feature Specification: Module Practice Problems & External Verification
 
-> **Status discipline:** The `ModuleProblem`, `UserExternalAccount`, and `UserProblemCompletion` entities, their EF Core configurations/migrations, `IUserExternalAccountRepository`, `ICodeforcesChallengeService` (challenge generation and handle ownership verification), `ExternalAccountResponse`, and the `ICodeforcesClient` contract with its Infrastructure HTTP implementation are **Implemented**. Solve verification, `UserProblemCompletion` writes, and endpoints remain **Target** (Phase 3).
+> **Status discipline:** The `ModuleProblem`, `UserExternalAccount`, and `UserProblemCompletion` entities, their EF Core configurations/migrations, `IUserExternalAccountRepository`, `ICodeforcesChallengeService` (challenge generation and handle ownership verification), `ExternalAccountResponse`, the `ICodeforcesClient` contract and its Infrastructure HTTP implementation, and the learner read endpoint `GET /api/modules/{moduleId}/problems` with `IModuleProblemService` and `ModuleProblemResponse` are **Implemented**. Solve verification, `UserProblemCompletion` writes, and verification endpoints remain **Target** (Phase 3).
 > Adheres strictly to the **Zero Manual Gating** principle: all verification is executed automatically by the server.
 > External API rules are marked **"Verify against official docs (codeforces.com/apiHelp)"**.
 
@@ -137,7 +137,7 @@ sequenceDiagram
 
 ## 4. Application Contracts
 
-### 4.1 DTOs (`ExternalAccountResponse` Implemented; others Target)
+### 4.1 DTOs (`ExternalAccountResponse`, `ModuleProblemResponse` Implemented; others Target)
 
 ```csharp
 public record LinkCodeforcesAccountRequest(
@@ -154,14 +154,12 @@ public record ExternalAccountResponse(
 
 public record ModuleProblemResponse(
     Guid Id,
-    Guid ModuleId,
-    int Kind,
-    string ExternalId,
     string Title,
-    string Url,
+    ProblemKind Kind,
+    string ExternalIdentifier,
+    int? Rating,
     int Order,
     bool IsRequired,
-    int? DifficultyRating,
     bool IsCompleted);
 
 public record VerifySolvesResponse(
@@ -172,7 +170,7 @@ public record VerifySolvesResponse(
     bool ModuleUnlocked);
 ```
 
-### 4.2 Service Interfaces (Target)
+### 4.2 Service Interfaces (`IModuleProblemService.GetForLearnerAsync` Implemented; others Target)
 
 ```csharp
 public interface IProblemVerifier
@@ -202,14 +200,14 @@ public interface ICodeforcesClient
 
 public interface IModuleProblemService
 {
-    Task<IReadOnlyList<ModuleProblemResponse>> GetProblemsForModuleAsync(Guid moduleId, Guid userId);
+    Task<IReadOnlyList<ModuleProblemResponse>> GetForLearnerAsync(Guid userId, Guid moduleId, CancellationToken ct = default);
     Task<ExternalAccountResponse> LinkCodeforcesAccountAsync(Guid userId, LinkCodeforcesAccountRequest request);
     Task<ExternalAccountResponse> VerifyCodeforcesHandleAsync(Guid accountId, Guid userId);
     Task<VerifySolvesResponse> VerifyModuleSolvesAsync(Guid moduleId, Guid userId);
 }
 ```
 
-Verifiers no longer expose a `Kind`. The caller asks `IProblemVerifierFactory.GetFor` for the verifier matching the problem's `ModuleProblem.Kind`.
+Only `GetForLearnerAsync` is implemented today; the other members remain Target. Verifiers no longer expose a `Kind`. The caller asks `IProblemVerifierFactory.GetFor` for the verifier matching the problem's `ModuleProblem.Kind`.
 
 ---
 
@@ -217,7 +215,7 @@ Verifiers no longer expose a `Kind`. The caller asks `IProblemVerifierFactory.Ge
 
 | HTTP Method | Route | Access | Request | Response | Status Codes |
 |---|---|---|---|---|---|
-| `GET` | `/api/modules/{moduleId}/problems` | **Student** | None | `ModuleProblemResponse[]` | `200 OK`, `401 Unauthorized`, `403 Forbidden` (if module locked), `404 Not Found` |
+| `GET` | `/api/modules/{moduleId}/problems` | **Student** | None | `ModuleProblemResponse[]` | `200 OK`, `401 Unauthorized`, `403 Forbidden` (if module locked), `404 Not Found` (unknown module or unpublished Track) |
 | `POST` | `/api/users/me/external-accounts/codeforces` | **Student** | `LinkCodeforcesAccountRequest` | `ExternalAccountResponse` | `201 Created`, `400 Bad Request`, `409 Conflict` |
 | `POST` | `/api/users/me/external-accounts/{id}/verify` | **Student** | None | `ExternalAccountResponse` | `200 OK`, `400 Bad Request`, `404 Not Found`, `503 Service Unavailable` |
 | `POST` | `/api/modules/{moduleId}/problems/verify` | **Student** | None | `VerifySolvesResponse` | `200 OK`, `400 Bad Request`, `403 Forbidden`, `429 Too Many Requests`, `503 Service Unavailable` |
