@@ -1,7 +1,9 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using TalebElm.Api.RateLimiting;
 using TalebElm.Application.DTOs;
 using TalebElm.Application.DTOs.Requests;
 using TalebElm.Application.Services.Abstraction;
@@ -12,7 +14,8 @@ namespace TalebElm.Api.Controllers;
 /// <summary>User profile and Admin user-management endpoints.</summary>
 [Route("api/[controller]")]
 [ApiController]
-public class UsersController(IUserService userService) : ControllerBase
+public class UsersController(IUserService userService,
+                             ICodeforcesChallengeService challengeService) : ControllerBase
 {
     /// <summary>Gets the authenticated caller's own user profile.</summary>
     [HttpGet("me")]
@@ -77,6 +80,42 @@ public class UsersController(IUserService userService) : ControllerBase
     {
         var created = await userService.AdminCreateAsync(request, HttpContext.RequestAborted);
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+    }
+
+    [HttpPost("me/external-accounts/codeforces")]
+    [Authorize(Policy = "StudentOnly")]
+    [ProducesResponseType(typeof(ExternalAccountResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ExternalAccountResponse>> GenerateChallenge([FromBody] GenerateCodeforcesChallengeRequestDTO request)
+    {
+        var callerId = GetCallerId();
+        if (callerId is null)
+            return Unauthorized();
+
+        var created = await challengeService.GenerateChallengeAsync(
+            callerId.Value, request.Handle, HttpContext.RequestAborted);
+        return StatusCode(StatusCodes.Status201Created, created);
+    }
+
+    [HttpPost("me/external-accounts/codeforces/verify")]
+    [Authorize(Policy = "StudentOnly")]
+    [EnableRateLimiting(CodeforcesHandleVerificationRateLimitOptions.PolicyName)]
+    [ProducesResponseType(typeof(ExternalAccountResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<ExternalAccountResponse>> VerifyCodeforcesHandleOwnership()
+    {
+        var callerId = GetCallerId();
+        if (callerId is null)
+            return Unauthorized();
+
+        var verified = await challengeService.VerifyHandleOwnershipAsync(callerId.Value, HttpContext.RequestAborted);
+        return Ok(verified);
     }
 
     /// <summary>Updates a user's name, normalized email, and role (Admin only).</summary>
