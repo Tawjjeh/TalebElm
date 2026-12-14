@@ -28,6 +28,17 @@ public static class LoginRateLimitingExtensions
                 $"{LoginRateLimitOptions.SectionName}:MaxEmailLength must be between 1 and {LoginRateLimitOptions.MaxAllowedEmailLength}.")
             .ValidateOnStart();
 
+        services
+            .AddOptions<CodeforcesHandleVerificationRateLimitOptions>()
+            .Bind(configuration.GetSection(CodeforcesHandleVerificationRateLimitOptions.SectionName))
+            .Validate(
+                options => options.PermitLimit is > 0 and <= CodeforcesHandleVerificationRateLimitOptions.MaxPermitLimit,
+                $"{CodeforcesHandleVerificationRateLimitOptions.SectionName}:PermitLimit must be between 1 and {CodeforcesHandleVerificationRateLimitOptions.MaxPermitLimit}.")
+            .Validate(
+                options => options.WindowSeconds is > 0 and <= CodeforcesHandleVerificationRateLimitOptions.MaxWindowSeconds,
+                $"{CodeforcesHandleVerificationRateLimitOptions.SectionName}:WindowSeconds must be between 1 and {CodeforcesHandleVerificationRateLimitOptions.MaxWindowSeconds}.")
+            .ValidateOnStart();
+
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -49,13 +60,31 @@ public static class LoginRateLimitingExtensions
                     });
             });
 
-            options.OnRejected = (context, _) =>
+            options.AddPolicy<string>(CodeforcesHandleVerificationRateLimitOptions.PolicyName, httpContext =>
             {
-                var limits = context.HttpContext.RequestServices
-                    .GetRequiredService<IOptions<LoginRateLimitOptions>>()
+                var limits = httpContext.RequestServices
+                    .GetRequiredService<IOptions<CodeforcesHandleVerificationRateLimitOptions>>()
                     .Value;
 
-                var retryAfter = TimeSpan.FromSeconds(limits.WindowSeconds);
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "anonymous",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = limits.PermitLimit,
+                        Window = TimeSpan.FromSeconds(limits.WindowSeconds),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            });
+
+            options.OnRejected = (context, _) =>
+            {
+                var services = context.HttpContext.RequestServices;
+                var windowSeconds = context.HttpContext.Request.Path.StartsWithSegments("/api/users/me/external-accounts/codeforces/verify")
+                    ? services.GetRequiredService<IOptions<CodeforcesHandleVerificationRateLimitOptions>>().Value.WindowSeconds
+                    : services.GetRequiredService<IOptions<LoginRateLimitOptions>>().Value.WindowSeconds;
+
+                var retryAfter = TimeSpan.FromSeconds(windowSeconds);
                 if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var leaseRetryAfter))
                     retryAfter = leaseRetryAfter;
 
