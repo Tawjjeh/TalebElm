@@ -227,4 +227,33 @@ public class UserProblemCompletionRepositoryTests : SqliteTestBase
 
         Assert.Equal(0, count);
     }
+
+    [Fact]
+    public async Task GetByUserAndModuleAsync_ReturnsOnlyThatUsersCompletionsInTheModule()
+    {
+        var user = await CreateUserAsync("tenth@test.com");
+        var otherUser = await CreateUserAsync("eleventh@test.com");
+        var (module, otherModule) = await CreateModulesAsync();
+        var firstProblem = await AddProblemAsync(module.Id, 1);
+        var secondProblem = await AddProblemAsync(module.Id, 2);
+        var otherModuleProblem = await AddProblemAsync(otherModule.Id, 1);
+        await EnsureProgressAsync(user, module, otherModule);
+        await EnsureProgressAsync(otherUser, module);
+
+        DbContext.UserProblemCompletions.AddRange(
+            NewCompletion(user.Id, firstProblem),
+            NewCompletion(user.Id, secondProblem),
+            NewCompletion(user.Id, otherModuleProblem),
+            NewCompletion(otherUser.Id, firstProblem));
+        await SaveChangesAsync();
+        ClearTracker();
+
+        var result = await _repository.GetByUserAndModuleAsync(user.Id, module.Id);
+
+        Assert.Equal(2, result.Count);
+        Assert.All(result, completion => Assert.Equal(user.Id, completion.UserId));
+        Assert.Equal(
+            new[] { firstProblem.Id, secondProblem.Id }.OrderBy(id => id),
+            result.Select(completion => completion.ModuleProblemId).OrderBy(id => id));
+    }
 }
