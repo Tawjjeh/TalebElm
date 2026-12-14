@@ -59,14 +59,50 @@ public class TracksControllerTests
     }
 
     [Fact]
-    public void Post_ThrowsDomainNotImplementedException()
+    public async Task Post_Returns201WithCreatedTrack()
     {
-        var controller = new TracksController(_trackService.Object, _trackEnrollmentService.Object);
+        var created = new TrackResponse(Guid.NewGuid(), "Backend .NET", "Description", 0);
 
-        var exception = Assert.Throws<DomainNotImplemented>(
-            () => controller.Post(new CreateTrackRequest("Backend .NET", "Description")));
+        _trackService
+            .Setup(s => s.CreateAsync(It.IsAny<CreateTrackRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(created);
 
-        Assert.Contains("not implemented", exception.Message, StringComparison.OrdinalIgnoreCase);
+        var actionResult = await Controller().Post(new CreateTrackRequest("Backend .NET", "Description"));
+
+        var createdResult = Assert.IsType<CreatedResult>(actionResult);
+        Assert.Equal($"/api/tracks/{created.Id}", createdResult.Location);
+        Assert.Equal(expected: StatusCodes.Status201Created, actual: createdResult.StatusCode);
+        Assert.Same(created, createdResult.Value);
+    }
+
+    [Fact]
+    public async Task Put_ReturnsOkWithUpdatedTrack()
+    {
+        var trackId = Guid.NewGuid();
+        var updated = new TrackResponse(trackId, "New name", "New description", 0);
+
+        _trackService
+            .Setup(s => s.UpdateAsync(
+                trackId, It.IsAny<UpdateTrackRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(updated);
+
+        var actionResult = await Controller().Put(
+            trackId, new UpdateTrackRequest("New name", "New description"));
+
+        var okResult = Assert.IsType<OkObjectResult>(actionResult);
+        Assert.Same(updated, okResult.Value);
+    }
+
+    [Fact]
+    public async Task Delete_ReturnsNoContent()
+    {
+        var trackId = Guid.NewGuid();
+
+        var actionResult = await Controller().Delete(trackId);
+
+        Assert.IsType<NoContentResult>(actionResult);
+        _trackService.Verify(
+            s => s.DeleteAsync(trackId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

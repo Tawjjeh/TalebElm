@@ -10,7 +10,10 @@ namespace TalebElm.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class ModulesController(ILessonService lessonService, IExamService examService) : ControllerBase
+public class ModulesController(
+    ILessonService lessonService,
+    IExamService examService,
+    IModuleService moduleService) : ControllerBase
 {
     [HttpGet("{moduleId:guid}/lessons")]
     [Authorize(Policy = "StudentOnly")]
@@ -78,6 +81,83 @@ public class ModulesController(ILessonService lessonService, IExamService examSe
 
         var created = await lessonService.CreateAsync(effectiveRequest, HttpContext.RequestAborted);
         return Created($"/api/lessons/{created.Id}", created);
+    }
+
+    /// <summary>
+    /// Creates a new module within a track and shifts sibling orders atomically.
+    /// </summary>
+    /// <param name="trackId">The parent track identifier.</param>
+    /// <param name="request">The module creation payload.</param>
+    /// <param name="ct">Cancels the request.</param>
+    /// <response code="201">Returns the created module.</response>
+    /// <response code="400">One or more fields are invalid, the order is out of range, or the body track id does not match the route.</response>
+    /// <response code="401">The caller is not authenticated.</response>
+    /// <response code="403">The caller is not an admin.</response>
+    /// <response code="404">The parent track was not found.</response>
+    [HttpPost("/api/tracks/{trackId:guid}/modules")]
+    [Authorize(Policy = "AdminOnly")]
+    [ProducesResponseType(typeof(ModuleResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> CreateModuleAsync(
+        Guid trackId,
+        [FromBody] CreateModuleRequest request,
+        CancellationToken ct = default)
+    {
+        var created = await moduleService.CreateAsync(trackId, request, ct);
+        return Created($"/api/modules/{created.Id}", created);
+    }
+
+    /// <summary>
+    /// Updates a module and reorders siblings within its track when Order changes.
+    /// </summary>
+    /// <param name="moduleId">The unique identifier of the module to update.</param>
+    /// <param name="request">The updated module fields.</param>
+    /// <param name="ct">Cancels the request.</param>
+    /// <response code="200">Returns the updated module.</response>
+    /// <response code="400">One or more fields are invalid, the order is out of range, or the body track id does not match the module.</response>
+    /// <response code="401">The caller is not authenticated.</response>
+    /// <response code="403">The caller is not an admin.</response>
+    /// <response code="404">The module was not found.</response>
+    [HttpPut("{moduleId:guid}")]
+    [Authorize(Policy = "AdminOnly")]
+    [ProducesResponseType(typeof(ModuleResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateModuleAsync(
+        Guid moduleId,
+        [FromBody] UpdateModuleRequest request,
+        CancellationToken ct = default)
+    {
+        var updated = await moduleService.UpdateAsync(moduleId, request, ct);
+        return Ok(updated);
+    }
+
+    /// <summary>
+    /// Deletes a module that has no lessons, exam, or learner progress, and compacts the remaining sibling orders.
+    /// </summary>
+    /// <param name="moduleId">The unique identifier of the module to delete.</param>
+    /// <param name="ct">Cancels the request.</param>
+    /// <response code="204">The module was deleted and remaining sibling orders were compacted.</response>
+    /// <response code="401">The caller is not authenticated.</response>
+    /// <response code="403">The caller is not an admin.</response>
+    /// <response code="404">The module was not found.</response>
+    /// <response code="409">The module still has lessons, an exam, or learner progress.</response>
+    [HttpDelete("{moduleId:guid}")]
+    [Authorize(Policy = "AdminOnly")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DeleteModuleAsync(Guid moduleId, CancellationToken ct = default)
+    {
+        await moduleService.DeleteAsync(moduleId, ct);
+        return NoContent();
     }
 
     private Guid? GetLearnerId()

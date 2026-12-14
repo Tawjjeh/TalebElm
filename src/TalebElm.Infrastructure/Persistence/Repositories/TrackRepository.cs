@@ -49,4 +49,7 @@ public class TrackRepository(AppDbContext context) : ITrackRepository
             
         return (items, totalCount);
     }
+
+    public void Remove(Track entity)
+        => context.Tracks.Remove(entity);
 }

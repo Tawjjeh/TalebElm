@@ -68,6 +68,7 @@ public interface ILessonRepository : IRepository<Lesson> { }
 | DTO | Type | Fields |
 |---|---|---|
 | `CreateTrackRequest` | Input | `string Name`, `string Description` |
+| `UpdateTrackRequest` | Input | `string Name`, `string Description` |
 | `TrackResponse` | Output | `Guid Id`, `string Name`, `string Description`, `int Status` |
 | `PagedTracksResponse` | Output | `IReadOnlyList<TrackResponse> Items`, `int Page`, `int PageSize`, `int TotalCount` |
 | `CreateModuleRequest` | Input | `string Title`, `string Summary`, `int Order`, `Guid TrackId` |
@@ -78,7 +79,10 @@ public interface ILessonRepository : IRepository<Lesson> { }
 | `LessonResponse` | Output | `Guid Id`, `string Title`, `Guid ModuleId` |
 | `LessonDetailResponse` | Output | Lesson fields plus ordered `LessonResourceResponse` items |
 
-> `UpdateTrackRequest` is still planned. Admin Lesson authoring (`CreateAsync`, `UpdateAsync`, `DeleteAsync` on `ILessonService` with `AdminOnly` endpoints and `SiblingOrdering` compaction) is implemented.
+> Admin Track and Module authoring (`CreateAsync`, `UpdateAsync`, `DeleteAsync` on
+> `ITrackService`/`IModuleService` with `AdminOnly` endpoints, route-authoritative
+> ids, and `SiblingOrdering` compaction) is implemented. Admin Lesson authoring is
+> implemented as well.
 
 ### Service Interfaces
 
@@ -94,6 +98,8 @@ public interface ITrackService
         int pageSize = 20,
         CancellationToken cancellationToken = default);
     Task<TrackDetailResponse> GetByIdAsync(Guid trackId, CancellationToken cancellationToken = default);
+    Task<TrackResponse> UpdateAsync(Guid id, UpdateTrackRequest request, CancellationToken cancellationToken = default);
+    Task DeleteAsync(Guid id, CancellationToken cancellationToken = default);
     Task PublishAsync(Guid id, CancellationToken cancellationToken = default);
     Task ArchiveAsync(Guid id, CancellationToken cancellationToken = default);
 }
@@ -102,6 +108,9 @@ public interface IModuleService
 {
     Task<IReadOnlyList<ModuleResponse>> GetByTrackAsync(Guid trackId);
     Task<ModuleResponse> GetByIdAsync(Guid id);
+    Task<ModuleResponse> CreateAsync(Guid trackId, CreateModuleRequest request, CancellationToken ct = default);
+    Task<ModuleResponse> UpdateAsync(Guid id, UpdateModuleRequest request, CancellationToken ct = default);
+    Task DeleteAsync(Guid id, CancellationToken ct = default);
 }
 
 public interface ILessonService
@@ -111,7 +120,7 @@ public interface ILessonService
 }
 ```
 
-**Implementation status:** `TrackService.GetAllAsync`, `CreateAsync`, `GetPagedAsync`, `GetByIdAsync`, `PublishAsync`, and `ArchiveAsync`, `ModuleService.GetByTrackAsync`/`GetByIdAsync`, and `LessonService.GetByModuleAsync`/`GetByIdAsync` are implemented. `TrackRepository` reads, `ModuleRepository` queries, and `LessonRepository` queries are implemented. Track reads, creation, and the Admin-only lifecycle routes are wired to controllers; Module/Lesson write endpoints and the published/unlocked filters belong to the API/progression work.
+**Implementation status:** `TrackService.GetAllAsync`, `CreateAsync`, `UpdateAsync`, `DeleteAsync`, `GetPagedAsync`, `GetByIdAsync`, `PublishAsync`, and `ArchiveAsync`, `ModuleService.GetByTrackAsync`/`GetByIdAsync`/`CreateAsync`/`UpdateAsync`/`DeleteAsync`, and `LessonService.GetByModuleAsync`/`GetByIdAsync` are implemented. `TrackRepository` reads, `ModuleRepository` queries, and `LessonRepository` queries are implemented. Track, Module, and Lesson authoring routes are wired to controllers under the `AdminOnly` policy. The published/unlocked filters belong to the API/progression work.
 
 ### Field length and default status rules
 
@@ -138,13 +147,21 @@ public interface ILessonService
 A missing Track returns `404`. The routes are Admin-only and are the only way to
 change a Track's status; no request body carries a status value.
 
-### Update and delete behavior (planned)
+### Update and delete behavior
 
-- Reject deleting a Track while it still has Modules. Return `409 Conflict` until an explicit archive/cascade-delete policy is approved.
-- Reject deleting a Track that has learner enrollment/progress data. Preserve learner history instead of cascading deletes.
-- Reject deleting a Module while it still has Lessons, an assigned Exam, or learner progress rows. Return `409 Conflict`.
-- Updating a Module must preserve unique ordering within its Track; changing `Order` may require shifting sibling Modules. Shared helpers for this exist in `Application/Ordering/SiblingOrdering.cs` (`PrepareInsert`, `PrepareDelete`, `MoveAsync`); the module/lesson create/update/delete service methods that call them are target (#282, #284).
-- Deleting a Module must re-sequence the remaining sibling Modules so their
+- Track updates and deletes are implemented: `PUT /api/tracks/{trackId}` edits
+  only `Draft` tracks (otherwise `400`) and `DELETE` rejects a Track that still
+  has Modules, enrollments, or learner progress with `409 Conflict`. There is no
+  cascade delete; archive first to preserve learner history.
+- Module create/update/delete is implemented (#282). Create and update require
+  the body `TrackId` to match the route/module track (`400` otherwise); a module
+  cannot be moved to another track.
+- Reject deleting a Module while it still has Lessons, an assigned Exam, or
+  learner progress rows. Return `409 Conflict`.
+- Updating a Module preserves unique ordering within its Track; changing `Order`
+  shifts sibling Modules through `Application/Ordering/SiblingOrdering.cs`
+  (`PrepareInsert`, `PrepareDelete`, `MoveAsync`).
+- Deleting a Module re-sequences the remaining sibling Modules so their
   `Order` values stay contiguous (`1, 2, 3, ...`) and free of gaps, otherwise
   learner progress rows keyed to old orders become confusing. `SiblingOrdering.PrepareDelete` does the compaction after the #251 conflict guards.
 - Deleting a Lesson is allowed only after confirming no downstream content linkage depends on it; re-sequence remaining Lessons in the Module after deletion (`SiblingOrdering.PrepareDelete`).
@@ -164,9 +181,9 @@ change a Track's status; no request body carries a status value.
 
 ### Validators
 
-- `CreateTrackRequestValidator` validates that `Name` and `Description` are not empty. Maximum-length rules are database-enforced for Track input today.
-- `CreateModuleRequestValidator` / `UpdateModuleRequestValidator` enforce title, summary, order, and track id rules.
-- `CreateLessonRequestValidator` / `UpdateLessonRequestValidator` enforce title, module id, order, content, and type rules. Invoking these validators from HTTP controllers is still target work (#284).
+- `CreateTrackRequestValidator` and `UpdateTrackRequestValidator` validate that `Name` and `Description` are not empty. Maximum-length rules are database-enforced for Track input today.
+- `CreateModuleRequestValidator` / `UpdateModuleRequestValidator` enforce title, summary, order, and track id rules; the Module service invokes them for create and update.
+- `CreateLessonRequestValidator` / `UpdateLessonRequestValidator` enforce title, module id, order, content, and type rules; the Lesson service invokes them for create and update.
 - All validators are registered by `AddApplication()`.
 
 ## 4. API Endpoints Contract (Owned by API Team)
@@ -176,17 +193,17 @@ change a Track's status; no request body carries a status value.
 | HTTP Method | Route | Request DTO | Response DTO | Status Codes |
 |---|---|---|---|---|
 | `GET` | `/api/tracks` | Query params: `page` (default 1), `pageSize` (default 20, max 100) | `PagedTracksResponse` | `200`, `400` |
-| `POST` | `/api/tracks` | `CreateTrackRequest` (planned) | `TrackResponse` (planned) | Service exists; controller action has no body and throws |
-| `GET` | `/api/tracks/{id}` | — | `TrackResponse` (planned) | Planned: `200`, `404` |
+| `POST` | `/api/tracks` | `CreateTrackRequest` | `TrackResponse` | Live (`AdminOnly`): `201`, `400`, `401`, `403` |
+| `GET` | `/api/tracks/{id}` | — | `TrackDetailResponse` | Live (`StudentOnly`): `200`, `401`, `403`, `404` |
 | `PATCH` | `/api/tracks/{trackId}/publish` | — | — | `200`, `400`, `401`, `403`, `404` |
 | `PATCH` | `/api/tracks/{trackId}/archive` | — | — | `200`, `400`, `401`, `403`, `404` |
-| `PUT` | `/api/tracks/{id}` | `UpdateTrackRequest` (planned) | `TrackResponse` (planned) | Planned: `200`, `400`, `404` |
-| `DELETE` | `/api/tracks/{id}` | — | — | Planned: `204`, `404` |
+| `PUT` | `/api/tracks/{id}` | `UpdateTrackRequest` | `TrackResponse` | Live (`AdminOnly`): `200`, `400`, `401`, `403`, `404` |
+| `DELETE` | `/api/tracks/{id}` | — | — | Live (`AdminOnly`): `204`, `401`, `403`, `404`, `409` |
 | `GET` | `/api/tracks/{id}/modules` | — | `ModuleResponse[]` (planned) | Planned: `200`, `404` |
-| `POST` | `/api/modules` | (planned) | (planned) | Planned: `201`, `400` |
+| `POST` | `/api/tracks/{trackId}/modules` | `CreateModuleRequest` | `ModuleResponse` | Live (`AdminOnly`): `201`, `400`, `401`, `403`, `404` |
 | `GET` | `/api/modules/{id}` | — | (planned) | Planned: `200`, `404` |
-| `PUT` | `/api/modules/{id}` | `UpdateModuleRequest` (planned) | `ModuleResponse` (planned) | Planned: `200`, `400`, `404`, `409` |
-| `DELETE` | `/api/modules/{id}` | — | — | Planned: `204`, `404`, `409` |
+| `PUT` | `/api/modules/{id}` | `UpdateModuleRequest` | `ModuleResponse` | Live (`AdminOnly`): `200`, `400`, `401`, `403`, `404` |
+| `DELETE` | `/api/modules/{id}` | — | — | Live (`AdminOnly`): `204`, `401`, `403`, `404`, `409` |
 | `GET` | `/api/modules/{moduleId}/lessons` | — | `LessonResponse[]` ordered | Live: `200`, `401`, `403`, `404` |
 | `POST` | `/api/modules/{moduleId}/lessons` | `CreateLessonRequest` | `LessonDetailResponse` | Live (`AdminOnly`): `201`, `400`, `401`, `403`, `404` |
 | `GET` | `/api/lessons/{lessonId}` | — | `LessonDetailResponse` with ordered resources | Live: `200`, `401`, `403`, `404` |
@@ -195,17 +212,17 @@ change a Track's status; no request body carries a status value.
 
 ### Endpoint behavior notes
 
-- `DELETE /api/tracks/{id}` should fail with `409 Conflict` when the Track still has Modules or any learner enrollment/progress references.
-- `DELETE /api/modules/{id}` should fail with `409 Conflict` when Lessons, Exams, or learner progress depend on that Module.
-- `PUT` and `DELETE` routes for Modules and Lessons are planned contracts only. Update DTOs and validators exist, but no controller actions are implemented.
+- `DELETE /api/tracks/{id}` fails with `409 Conflict` when the Track still has Modules or any learner enrollment/progress references.
+- `DELETE /api/modules/{id}` fails with `409 Conflict` when Lessons, Exams, or learner progress depend on that Module.
+- Track and Module write routes are live under `AdminOnly`; the route id is authoritative and a mismatched body `TrackId` returns `400`. Admin Lesson authoring routes are live as well.
 - Learner-facing browse endpoints should return `404` for missing Track/Module/Lesson ids and `400` for invalid request payloads.
-- `PATCH /api/tracks/{trackId}/publish` and `/archive` require the `AdminOnly` policy: anonymous callers get `401`, Students get `403`, and Admins reach the service. Both routes return `400` when the lifecycle transition is not allowed and `404` for an unknown Track.
+- `PATCH /api/tracks/{trackId}/publish` and `/archive` require the `AdminOnly` policy: anonymous callers get `401`, Students get `403`, and Admins reach the service. Both routes return `400` when the lifecycle transition is not allowed and `404` for an unknown Track. Track `PUT` is `Draft`-only, while Module writes are allowed on any Track status.
 
 ### Input Validation
 
-- TrackService validates `CreateTrackRequest` with FluentValidation; Name and Description must not be empty.
-- Module and Lesson create/update validators exist and are registered, but no controller invokes them yet.
-- The learner-facing Track browse/detail and nested Module/Lesson read routes are live; the Module and Lesson write routes in the table remain planned.
+- TrackService validates `CreateTrackRequest` and `UpdateTrackRequest` with FluentValidation; Name and Description must not be empty.
+- Module and Lesson create/update validators are invoked by their services.
+- The learner-facing Track browse/detail and nested Module/Lesson read routes are live; remaining Module read routes in the table are still planned.
 
 ## 5. Domain Exceptions
 
