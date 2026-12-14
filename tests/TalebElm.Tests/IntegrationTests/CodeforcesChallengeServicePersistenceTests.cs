@@ -16,7 +16,7 @@ public class CodeforcesChallengeServicePersistenceTests : SqliteTestBase
     private static readonly DateTimeOffset ExpectedExpiry = Now.AddMinutes(15);
 
     private CodeforcesChallengeService CreateService(ILogger<UnitOfWork>? logger = null, IUnitOfWork? unitOfWork = null)
-        => new(unitOfWork ?? new UnitOfWork(DbContext, logger), new FixedTimeProvider(Now));
+         => new(unitOfWork ?? new UnitOfWork(DbContext, logger), new FakeCodeforcesClient(), new FixedTimeProvider(Now));
 
     private async Task<User> AddUserAsync(string email)
     {
@@ -190,7 +190,7 @@ public class CodeforcesChallengeServicePersistenceTests : SqliteTestBase
         var failingUnitOfWork = new FailingSaveUnitOfWork(new UnitOfWork(DbContext));
 
         await Assert.ThrowsAsync<InvalidOperationException>(
-            () => new CodeforcesChallengeService(failingUnitOfWork, new FixedTimeProvider(Now))
+            () => new CodeforcesChallengeService(failingUnitOfWork, new FakeCodeforcesClient(), new FixedTimeProvider(Now))
                 .GenerateChallengeAsync(user.Id, "tourist"));
 
         Assert.Empty(await ReadAccountsAsync(user.Id));
