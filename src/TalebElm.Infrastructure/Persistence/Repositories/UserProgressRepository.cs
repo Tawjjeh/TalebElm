@@ -44,4 +44,14 @@ public class UserProgressRepository(AppDbContext context) : IUserProgressReposit
             .AsNoTracking()
             .ToListAsync(ct);
     }
+
+    public Task<bool> ExistsForTrackAsync(Guid trackId, CancellationToken ct = default)
+    {
+        return context.UserProgresses.AnyAsync(up => up.TrackId == trackId, ct);
+    }
+
+    public Task<bool> ExistsForModuleAsync(Guid moduleId, CancellationToken ct = default)
+    {
+        return context.UserProgresses.AnyAsync(up => up.ModuleId == moduleId, ct);
+    }
 }

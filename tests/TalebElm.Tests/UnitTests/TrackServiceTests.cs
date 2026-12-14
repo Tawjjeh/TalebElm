@@ -8,6 +8,7 @@ using TalebElm.Domain.Interfaces;
 using TalebElm.Application.Services.Concrete;
 using NotFoundException = TalebElm.Domain.Exceptions.NotFoundException;
 using DomainValidationException = TalebElm.Domain.Exceptions.ValidationException;
+using DomainConflictException = TalebElm.Domain.Exceptions.ConflictException;
 
 namespace TalebElm.Tests.UnitTests;
 
@@ -15,13 +16,15 @@ public class TrackServiceTests
 {
     private readonly Mock<IUnitOfWork> _unitOfWork = new();
     private readonly Mock<IValidator<CreateTrackRequest>> _validator = new();
+    private readonly Mock<IValidator<UpdateTrackRequest>> _updateValidator = new();
     private readonly TrackService _sut;
 
     public TrackServiceTests()
     {
         _sut = new TrackService(
             _unitOfWork.Object,
-            _validator.Object);
+            _validator.Object,
+            _updateValidator.Object);
     }
 
     [Fact]
@@ -473,5 +476,223 @@ public class TrackServiceTests
         await Assert.ThrowsAsync<NotFoundException>(() => _sut.ArchiveAsync(trackId));
 
         _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WhenTrackIsDraft_UpdatesFieldsAndSaves()
+    {
+        var trackId = Guid.NewGuid();
+        var track = new Track
+        {
+            Id = trackId,
+            Name = "Old name",
+            Description = "Old description",
+            Status = TrackStatus.Draft
+        };
+
+        _unitOfWork
+            .Setup(u => u.Tracks.GetByIdAsync(trackId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(track);
+        _updateValidator
+            .Setup(v => v.ValidateAsync(It.IsAny<UpdateTrackRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ValidationResult());
+        _unitOfWork
+            .Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1);
+
+        var result = await _sut.UpdateAsync(trackId, new UpdateTrackRequest("New name", "New description"));
+
+        Assert.Equal("New name", track.Name);
+        Assert.Equal("New description", track.Description);
+        Assert.Equal(trackId, result.Id);
+        Assert.Equal("New name", result.Name);
+        Assert.Equal("New description", result.Description);
+        Assert.Equal((int)TrackStatus.Draft, result.Status);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(TrackStatus.Published)]
+    [InlineData(TrackStatus.Archived)]
+    public async Task UpdateAsync_WhenTrackIsNotDraft_ThrowsValidationExceptionWithoutSaving(TrackStatus status)
+    {
+        var trackId = Guid.NewGuid();
+        var track = new Track
+        {
+            Id = trackId,
+            Name = "Old name",
+            Description = "Old description",
+            Status = status
+        };
+
+        _unitOfWork
+            .Setup(u => u.Tracks.GetByIdAsync(trackId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(track);
+        _updateValidator
+            .Setup(v => v.ValidateAsync(It.IsAny<UpdateTrackRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ValidationResult());
+
+        await Assert.ThrowsAsync<DomainValidationException>(
+            () => _sut.UpdateAsync(trackId, new UpdateTrackRequest("New name", "New description")));
+
+        Assert.Equal("Old name", track.Name);
+        Assert.Equal(status, track.Status);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WhenTrackIsMissing_ThrowsNotFoundException()
+    {
+        var trackId = Guid.NewGuid();
+
+        _updateValidator
+            .Setup(v => v.ValidateAsync(It.IsAny<UpdateTrackRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ValidationResult());
+        _unitOfWork
+            .Setup(u => u.Tracks.GetByIdAsync(trackId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Track?)null);
+
+        await Assert.ThrowsAsync<NotFoundException>(
+            () => _sut.UpdateAsync(trackId, new UpdateTrackRequest("New name", "New description")));
+
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WhenRequestIsInvalid_ThrowsValidationExceptionWithoutLoadingOrSaving()
+    {
+        var trackId = Guid.NewGuid();
+        var validationResult = new ValidationResult(
+        [
+            new ValidationFailure("Name", "Track Name is required")
+        ]);
+
+        _updateValidator
+            .Setup(v => v.ValidateAsync(It.IsAny<UpdateTrackRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(validationResult);
+
+        await Assert.ThrowsAsync<ValidationException>(
+            () => _sut.UpdateAsync(trackId, new UpdateTrackRequest("", "")));
+
+        _unitOfWork.Verify(
+            u => u.Tracks.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_WhenTrackIsMissing_ThrowsNotFoundException()
+    {
+        var trackId = Guid.NewGuid();
+
+        _unitOfWork
+            .Setup(u => u.Tracks.GetByIdAsync(trackId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Track?)null);
+
+        await Assert.ThrowsAsync<NotFoundException>(() => _sut.DeleteAsync(trackId));
+
+        _unitOfWork.Verify(u => u.Tracks.Remove(It.IsAny<Track>()), Times.Never);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_WhenTrackHasModules_ThrowsConflictWithoutRemoving()
+    {
+        var track = new Track { Id = Guid.NewGuid(), Status = TrackStatus.Draft };
+
+        _unitOfWork
+            .Setup(u => u.Tracks.GetByIdAsync(track.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(track);
+        _unitOfWork
+            .Setup(u => u.Modules.GetByTrackIdAsync(track.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Module { Title = "Module", Summary = "Summary", Order = 1 }]);
+
+        await Assert.ThrowsAsync<DomainConflictException>(() => _sut.DeleteAsync(track.Id));
+
+        _unitOfWork.Verify(u => u.Tracks.Remove(It.IsAny<Track>()), Times.Never);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_WhenTrackHasEnrollments_ThrowsConflictWithoutRemoving()
+    {
+        var track = new Track { Id = Guid.NewGuid(), Status = TrackStatus.Draft };
+        var enrollments = new Mock<ITrackEnrollmentRepository>();
+
+        enrollments
+            .Setup(r => r.ExistsForTrackAsync(track.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        _unitOfWork
+            .Setup(u => u.Tracks.GetByIdAsync(track.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(track);
+        _unitOfWork
+            .Setup(u => u.Modules.GetByTrackIdAsync(track.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        _unitOfWork.Setup(u => u.TrackEnrollments).Returns(enrollments.Object);
+
+        await Assert.ThrowsAsync<DomainConflictException>(() => _sut.DeleteAsync(track.Id));
+
+        _unitOfWork.Verify(u => u.Tracks.Remove(It.IsAny<Track>()), Times.Never);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_WhenTrackHasProgress_ThrowsConflictWithoutRemoving()
+    {
+        var track = new Track { Id = Guid.NewGuid(), Status = TrackStatus.Draft };
+        var enrollments = new Mock<ITrackEnrollmentRepository>();
+        var progresses = new Mock<IUserProgressRepository>();
+
+        enrollments
+            .Setup(r => r.ExistsForTrackAsync(track.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        progresses
+            .Setup(r => r.ExistsForTrackAsync(track.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        _unitOfWork
+            .Setup(u => u.Tracks.GetByIdAsync(track.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(track);
+        _unitOfWork
+            .Setup(u => u.Modules.GetByTrackIdAsync(track.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        _unitOfWork.Setup(u => u.TrackEnrollments).Returns(enrollments.Object);
+        _unitOfWork.Setup(u => u.UserProgresses).Returns(progresses.Object);
+
+        await Assert.ThrowsAsync<DomainConflictException>(() => _sut.DeleteAsync(track.Id));
+
+        _unitOfWork.Verify(u => u.Tracks.Remove(It.IsAny<Track>()), Times.Never);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_WhenTrackIsEmpty_RemovesAndSaves()
+    {
+        var track = new Track { Id = Guid.NewGuid(), Status = TrackStatus.Draft };
+        var enrollments = new Mock<ITrackEnrollmentRepository>();
+        var progresses = new Mock<IUserProgressRepository>();
+
+        enrollments
+            .Setup(r => r.ExistsForTrackAsync(track.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        progresses
+            .Setup(r => r.ExistsForTrackAsync(track.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        _unitOfWork
+            .Setup(u => u.Tracks.GetByIdAsync(track.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(track);
+        _unitOfWork
+            .Setup(u => u.Modules.GetByTrackIdAsync(track.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        _unitOfWork.Setup(u => u.TrackEnrollments).Returns(enrollments.Object);
+        _unitOfWork.Setup(u => u.UserProgresses).Returns(progresses.Object);
+        _unitOfWork.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        await _sut.DeleteAsync(track.Id);
+
+        _unitOfWork.Verify(u => u.Tracks.Remove(track), Times.Once);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 }

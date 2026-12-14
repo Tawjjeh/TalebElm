@@ -8,4 +8,6 @@ public interface ITrackRepository : IRepository<Track>
         int pageSize,
         bool publishedOnly = true,
         CancellationToken cancellationToken = default);
+
+    void Remove(Track entity);
 }

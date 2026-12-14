@@ -59,8 +59,8 @@ Boundary notes: empty string passes `NOT NULL` in SQLite — hence the `CK_Users
 |---|---|---|
 | C-1 | A Track is created as `Draft` (`TrackStatus.Draft = 0`, the CLR default) and is invisible to learners until explicitly `Published`. Shipped Tracks are `Archived`, never deleted. | Implemented (entity + default) |
 | C-2 | Only `Published` Tracks are browsable and enrollable. Learner reads filter by status; admin reads are unfiltered. | Target (services/API) |
-| C-3 | Lengths: `Track.Name` ≤ 150, `Track.Description` ≤ 1000, `Module.Title` ≤ 150, `Module.Summary` ≤ 500, `Lesson.Title` ≤ 150. Oversize input is rejected at both the validator (`400`) and the database boundary. | Implemented (DB); validator coverage/wiring target |
-| C-4 | Ordering is strict and contiguous: `UNIQUE(TrackId, Order)` for Modules, `UNIQUE(ModuleId, Order)` for Lessons; `Order ≥ 1`; surviving siblings are re-sequenced to `1, 2, 3, …` in the same `UnitOfWork` transaction on insert/move/delete. | Unique indexes implemented; re-sequencing target (Decision 12) |
+| C-3 | Lengths: `Track.Name` ≤ 150, `Track.Description` ≤ 1000, `Module.Title` ≤ 150, `Module.Summary` ≤ 500, `Lesson.Title` ≤ 150. Oversize input is rejected at both the validator (`400`) and the database boundary. | Implemented (DB + Track/Module/Lesson validators) |
+| C-4 | Ordering is strict and contiguous: `UNIQUE(TrackId, Order)` for Modules, `UNIQUE(ModuleId, Order)` for Lessons; `Order ≥ 1`; surviving siblings are re-sequenced to `1, 2, 3, …` in the same `UnitOfWork` transaction on insert/move/delete. | Implemented (Decision 12) |
 | C-5 | Reordering a `Published` Track after learners started requires product approval. Progress rows are keyed by `ModuleId`, never by `Order`, so renames of positions never orphan history. | Target |
 | C-6 | Deletes never cascade learner data: `Track` with Modules/enrollments/progress, `Module` with Lessons/Exam/progress are blocked with `409 Conflict`. Deleting a `Lesson` removes its `LessonResource` links in the same save and keeps the shared `Resource` rows. FKs use `DeleteBehavior.Restrict` (configured for Module→Track, Lesson→Module, Exam→Module, UserProgress→User/Module, TrackEnrollment→User/Track, LessonResource→Lesson/Resource). | Implemented (Restrict FKs, 409 via `UnitOfWork`) |
 | C-7 | Each `Lesson` has a `LessonType` (`Text`, `Video`, `Exercise`) stored as a column on `Lesson`, defaulting to `Text`. Values are 1-based: `Text = 1`, `Video = 2`, `Exercise = 3`. Content kind is read from this column, not inferred from `LessonResource` attachments. | Implemented (Decision 13) |
@@ -135,7 +135,7 @@ Boundary notes: empty string passes `NOT NULL` in SQLite — hence the `CK_Users
 | One exam per Module | `UNIQUE(ModuleId)` (Implemented) | Duplicate create → `409` (target) |
 | Case-insensitive unique email | `UNIQUE(Email)` + `NOCASE` (Implemented) | Identical normalization in register/login (target) |
 | Non-blank identity fields | `CK_Users_*_NotEmpty` (Implemented) | Register validator → `400` (target) |
-| No silent data loss | `Restrict` FKs (Implemented) | Blocked delete → `409` (target) |
+| No silent data loss | `Restrict` FKs (Implemented) | Blocked delete → `409` (Implemented) |
 | Contiguous sibling order | Unique `(parent, Order)` (Implemented) | Shift/re-sequence in one transaction (target) |
 | Length bounds | `HasMaxLength` (Implemented) | Module/Lesson validators; Track validator gaps → `400` (partial) |
 | Server-side grading | — | Submit path ignores client score (`ExamService.SubmitAsync` implemented) |
