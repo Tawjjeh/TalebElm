@@ -1,6 +1,6 @@
 # Feature Specification: Module Practice Problems & External Verification
 
-> **Status discipline:** The `ModuleProblem`, `UserExternalAccount`, and `UserProblemCompletion` entities, their EF Core configurations/migrations, `IUserExternalAccountRepository`, `ICodeforcesChallengeService` (challenge generation and handle ownership verification), `ExternalAccountResponse`, the `ICodeforcesClient` contract and its Infrastructure HTTP implementation, and the learner read endpoint `GET /api/modules/{moduleId}/problems` with `IModuleProblemService` and `ModuleProblemResponse` are **Implemented**. Solve verification, `UserProblemCompletion` writes, and verification endpoints remain **Target** (Phase 3).
+> **Status discipline:** The `ModuleProblem`, `UserExternalAccount`, and `UserProblemCompletion` entities, their EF Core configurations/migrations, `IUserExternalAccountRepository`, `ICodeforcesChallengeService` (challenge generation and handle ownership verification), `ExternalAccountResponse`, the `ICodeforcesClient` contract and its Infrastructure HTTP implementation, the learner read endpoint `GET /api/modules/{moduleId}/problems` with `IModuleProblemService` and `ModuleProblemResponse`, and the `AdminOnly` authoring service and endpoints for `ModuleProblem` (`/api/admin/modules/{moduleId}/problems`, `/api/admin/problems/{problemId}`) are **Implemented**. Solve verification, `UserProblemCompletion` writes, and verification endpoints remain **Target** (Phase 3).
 > Adheres strictly to the **Zero Manual Gating** principle: all verification is executed automatically by the server.
 > External API rules are marked **"Verify against official docs (codeforces.com/apiHelp)"**.
 
@@ -219,8 +219,10 @@ Only `GetForLearnerAsync` is implemented today; the other members remain Target.
 | `POST` | `/api/users/me/external-accounts/codeforces` | **Student** | `LinkCodeforcesAccountRequest` | `ExternalAccountResponse` | `201 Created`, `400 Bad Request`, `409 Conflict` |
 | `POST` | `/api/users/me/external-accounts/{id}/verify` | **Student** | None | `ExternalAccountResponse` | `200 OK`, `400 Bad Request`, `404 Not Found`, `503 Service Unavailable` |
 | `POST` | `/api/modules/{moduleId}/problems/verify` | **Student** | None | `VerifySolvesResponse` | `200 OK`, `400 Bad Request`, `403 Forbidden`, `429 Too Many Requests`, `503 Service Unavailable` |
-| `POST` | `/api/admin/modules/{moduleId}/problems` | **AdminOnly** | `CreateModuleProblemRequest` | `ModuleProblemResponse` | `201 Created`, `400 Bad Request`, `403 Forbidden` |
-
+| `GET` | `/api/admin/modules/{moduleId}/problems` | **AdminOnly** | None | `IReadOnlyList<AdminModuleProblemResponse>` | `200 OK`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found` |
+| `POST` | `/api/admin/modules/{moduleId}/problems` | **AdminOnly** | `ModuleProblemRequest` | `AdminModuleProblemResponse` | `201 Created`, `400 Bad Request`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found`, `409 Conflict` |
+| `PUT` | `/api/admin/problems/{problemId}` | **AdminOnly** | `ModuleProblemRequest` | `AdminModuleProblemResponse` | `200 OK`, `400 Bad Request`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found`, `409 Conflict` |
+| `DELETE` | `/api/admin/problems/{problemId}` | **AdminOnly** | None | None | `204 No Content`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found`, `409 Conflict` |
 ---
 
 ## 6. Acceptance Criteria
