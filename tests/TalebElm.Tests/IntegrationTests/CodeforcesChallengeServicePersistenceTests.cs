@@ -236,6 +236,8 @@ public class CodeforcesChallengeServicePersistenceTests : SqliteTestBase
         public IUserExternalAccountRepository UserExternalAccounts => inner.UserExternalAccounts;
         public IModuleProblemRepository ModuleProblems => inner.ModuleProblems;
         public IUserProblemCompletionRepository UserProblemCompletions => inner.UserProblemCompletions;
+        public IGitHubTaskRepository GitHubTasks => inner.GitHubTasks;
+        public ITaskVersionRepository TaskVersions => inner.TaskVersions;
 
         public Task<int> SaveChangesAsync(CancellationToken ct = default)
             => throw new InvalidOperationException("Simulated save failure.");

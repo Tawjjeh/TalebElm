@@ -4,6 +4,8 @@ using Microsoft.OpenApi;
 using TalebElm.Api.BackgroundServices;
 using TalebElm.Api.Authentication;
 using TalebElm.Api.Middlewares;
+using TalebElm.Api.Networking;
+using TalebElm.Api.RateLimiting;
 using TalebElm.Api.Services;
 using TalebElm.Application;
 using TalebElm.Application.DTOs;
@@ -17,13 +19,6 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddControllers();
-builder.Services.AddAuthorization(options =>
-{
-    // No authentication scheme is registered yet; controllers still return 401
-    // themselves when the claim is missing or malformed.
-    options.AddPolicy("StudentOnly", policy => policy.RequireRole(UserRole.Student.ToString()));
-    options.AddPolicy("AdminOnly", policy => policy.RequireRole(UserRole.Admin.ToString()));
-});
 builder.Services.AddEndpointsApiExplorer();
 
 builder.Services.AddSwaggerGen(options =>
@@ -76,6 +71,8 @@ builder.Services
 
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApplication();
+builder.Services.AddLoginRateLimiting(builder.Configuration);
+builder.Services.AddTrustedProxyForwardedHeaders(builder.Configuration);
 builder.Services.Configure<LinkHealthCheckOptions>(
     builder.Configuration.GetSection(LinkHealthCheckOptions.SectionName));
 builder.Services.AddHostedService<LinkHealthCheckHostedService>();
@@ -109,6 +106,10 @@ if (app.Environment.IsDevelopment())
 // Configure the HTTP request pipeline.
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
+
+app.UseTrustedProxyForwardedHeaders();
+app.UseMiddleware<LoginRateLimitKeyMiddleware>();
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();

@@ -56,6 +56,7 @@ public sealed class LinkHealthChecker : ILinkHealthChecker
     private const int MaxRedirects = 5;
     private const int MaxGetBytes = 4096;
     private static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan ConnectAttemptTimeout = TimeSpan.FromSeconds(3);
 
     private readonly HttpClient _httpClient;
     private readonly IDnsResolver _dnsResolver;
@@ -168,23 +169,60 @@ public sealed class LinkHealthChecker : ILinkHealthChecker
         return new LinkCheckResult(false, null, "TooManyRedirects");
     }
 
-    public static async ValueTask<Stream> ConnectWithSsrfGuardAsync(
+    internal static ValueTask<Stream> ConnectWithSsrfGuardAsync(
         SocketsHttpConnectionContext context,
         IDnsResolver dnsResolver,
         CancellationToken ct)
+        => ConnectWithSsrfGuardAsync(context.DnsEndPoint, dnsResolver, ConnectSocketAsync, ct);
+
+    /// <summary>
+    /// Validates every resolved address, then tries each one in order until a connection succeeds.
+    /// Network failure is reported only after all validated addresses have failed.
+    /// </summary>
+    internal static async ValueTask<Stream> ConnectWithSsrfGuardAsync(
+        DnsEndPoint endPoint,
+        IDnsResolver dnsResolver,
+        Func<IPEndPoint, CancellationToken, Task<Socket>> connect,
+        CancellationToken ct)
     {
-        var addresses = IPAddress.TryParse(context.DnsEndPoint.Host, out var literalIp)
+        var addresses = IPAddress.TryParse(endPoint.Host, out var literalIp)
             ? [literalIp]
-            : await dnsResolver.GetHostAddressesAsync(context.DnsEndPoint.Host, ct);
+            : await dnsResolver.GetHostAddressesAsync(endPoint.Host, ct);
 
         if (addresses.Length == 0 || addresses.Any(IsUnsafeIpAddress))
             throw new HttpRequestException("Connection blocked by SSRF guard.");
 
-        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        SocketException? lastError = null;
+        foreach (var address in addresses)
+        {
+            // Bound each attempt so a blackholed address (no RST) falls through to the next one.
+            using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            attemptCts.CancelAfter(ConnectAttemptTimeout);
+            try
+            {
+                var socket = await connect(new IPEndPoint(address, endPoint.Port), attemptCts.Token);
+                return new NetworkStream(socket, ownsSocket: true);
+            }
+            catch (SocketException ex)
+            {
+                lastError = ex;
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                lastError = new SocketException((int)SocketError.TimedOut);
+            }
+        }
+
+        throw new HttpRequestException("Unable to connect to any validated address.", lastError);
+    }
+
+    private static async Task<Socket> ConnectSocketAsync(IPEndPoint endpoint, CancellationToken ct)
+    {
+        var socket = new Socket(endpoint.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         try
         {
-            await socket.ConnectAsync(addresses[0], context.DnsEndPoint.Port, ct);
-            return new NetworkStream(socket, ownsSocket: true);
+            await socket.ConnectAsync(endpoint, ct);
+            return socket;
         }
         catch
         {

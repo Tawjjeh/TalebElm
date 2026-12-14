@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Net;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
@@ -16,7 +19,7 @@ namespace TalebElm.Tests.IntegrationTests;
 /// in-memory SQLite database. No external identity provider or database file is
 /// used.
 /// </summary>
-public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
+public class TalebElmApiFactory : WebApplicationFactory<Program>
 {
     public const string JwtKey = "IntegrationTestsOnlySecretKey1234567890";
     public const string JwtIssuer = "TalebElm.Tests";
@@ -24,6 +27,7 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
 
     private readonly string _connectionString;
     private readonly SqliteConnection _keepAlive;
+    private readonly int _loginRateLimitPermit;
     private Guid _publishedTrackId;
     private Guid _draftTrackId;
     private Guid _unlockedModuleId;
@@ -34,9 +38,17 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
     private Guid _lockedLessonId;
     private Guid _draftLessonId;
     private Guid _studentId;
+    private Guid _unlockedExamId;
+    private Guid _lockedExamId;
 
     public TalebElmApiFactory()
+        : this(loginRateLimitPermit: 1_000)
     {
+    }
+
+    protected TalebElmApiFactory(int loginRateLimitPermit)
+    {
+        _loginRateLimitPermit = loginRateLimitPermit;
         _connectionString =
             $"Data Source=file:talebelm-tests-{Guid.NewGuid():N}?mode=memory&cache=shared";
         _keepAlive = new SqliteConnection(_connectionString);
@@ -77,6 +89,12 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
     /// <summary>A Student enrolled in the published Track.</summary>
     public Guid StudentId => _studentId;
 
+    /// <summary>The exam of <see cref="UnlockedModuleId"/>.</summary>
+    public Guid UnlockedExamId => _unlockedExamId;
+
+    /// <summary>The exam of <see cref="LockedModuleId"/>.</summary>
+    public Guid LockedExamId => _lockedExamId;
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -86,6 +104,12 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Jwt:Audience", JwtAudience);
         builder.UseSetting("Jwt:AccessTokenMinutes", "60");
         builder.UseSetting("Jwt:ClockSkewSeconds", "0");
+        builder.UseSetting(
+            "LoginRateLimit:PermitLimit",
+            _loginRateLimitPermit.ToString(CultureInfo.InvariantCulture));
+        builder.UseSetting("LoginRateLimit:WindowSeconds", "60");
+        builder.ConfigureServices(services =>
+            services.AddSingleton<IStartupFilter, TestRemoteIpStartupFilter>());
     }
 
     protected override IHost CreateHost(IHostBuilder builder)
@@ -170,6 +194,48 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
         };
         db.Lessons.AddRange(firstLesson, secondLesson, lockedLesson, draftLesson);
 
+        var unlockedExam = new Exam
+        {
+            Module = unlockedModule,
+            Title = "Module 1 exam",
+            PassThreshold = 70,
+            Questions =
+            {
+                new ExamQuestion
+                {
+                    Prompt = "2 + 2?",
+                    Order = 1,
+                    Points = 10,
+                    Options =
+                    {
+                        new ExamOption { Text = "4", IsCorrect = true },
+                        new ExamOption { Text = "5", IsCorrect = false }
+                    }
+                }
+            }
+        };
+        var lockedExam = new Exam
+        {
+            Module = lockedModule,
+            Title = "Module 2 exam",
+            PassThreshold = 70,
+            Questions =
+            {
+                new ExamQuestion
+                {
+                    Prompt = "3 + 3?",
+                    Order = 1,
+                    Points = 10,
+                    Options =
+                    {
+                        new ExamOption { Text = "6", IsCorrect = true },
+                        new ExamOption { Text = "7", IsCorrect = false }
+                    }
+                }
+            }
+        };
+        db.Exams.AddRange(unlockedExam, lockedExam);
+
         var student = new User
         {
             Name = "Student",
@@ -210,6 +276,8 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
         _lockedLessonId = lockedLesson.Id;
         _draftLessonId = draftLesson.Id;
         _studentId = student.Id;
+        _unlockedExamId = unlockedExam.Id;
+        _lockedExamId = lockedExam.Id;
     }
 
     protected override void Dispose(bool disposing)
@@ -218,4 +286,27 @@ public sealed class TalebElmApiFactory : WebApplicationFactory<Program>
         if (disposing)
             _keepAlive.Dispose();
     }
+}
+
+internal sealed class TestRemoteIpStartupFilter : IStartupFilter
+{
+    public const string RemoteIpHeaderName = "X-Test-Remote-IP";
+
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next)
+        => app =>
+        {
+            app.Use(async (context, nextMiddleware) =>
+            {
+                var remoteIpValue = context.Request.Headers.TryGetValue(RemoteIpHeaderName, out var values)
+                    ? values.FirstOrDefault()
+                    : null;
+
+                if (IPAddress.TryParse(remoteIpValue, out var remoteIp))
+                    context.Connection.RemoteIpAddress = remoteIp;
+
+                await nextMiddleware();
+            });
+
+            next(app);
+        };
 }

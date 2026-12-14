@@ -26,7 +26,7 @@ public class ExamProgressionTests : SqliteTestBase
     public ExamProgressionTests()
     {
         _unitOfWork = new UnitOfWork(DbContext);
-        _sut = new ExamService(_unitOfWork, new CreateExamRequestValidator());
+        _sut = new ExamService(_unitOfWork, new CreateExamRequestValidator(), new ProgressionService(_unitOfWork));
 
         _track = new Track { Name = "Backend", Description = "Backend track", Status = Domain.Enums.TrackStatus.Published };
         _firstModule = new Module { Track = _track, Title = "M1", Order = 1 };
@@ -75,5 +75,26 @@ public class ExamProgressionTests : SqliteTestBase
         Assert.NotNull(next);
         Assert.True(next.IsUnlocked);
         Assert.Equal(_track.Id, next.TrackId);
+    }
+
+    [Fact]
+    public async Task Submit_ExamOnlyModule_UnlocksNextModuleWithoutAnyRequiredProblems()
+    {
+        // The Module has an exam and no required problems, so problemGate is open
+        // even though CompletedRequiredProblems is (and stays) false.
+        var row = DbContext.UserProgresses.Single(p => p.UserId == _learner.Id && p.ModuleId == _firstModule.Id);
+        row.CompletedRequiredProblems = false;
+        DbContext.SaveChanges();
+        ClearTracker();
+
+        var result = await Submit();
+
+        Assert.True(result.Passed);
+
+        await using var check = CreateContext();
+        var next = check.UserProgresses.SingleOrDefault(p => p.UserId == _learner.Id && p.ModuleId == _secondModule.Id);
+
+        Assert.NotNull(next);
+        Assert.True(next.IsUnlocked);
     }
 }

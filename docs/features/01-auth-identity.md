@@ -2,7 +2,8 @@
 
 ## 1. MVP Scope & Objective
 
-Create a student account and identify the student on later requests. The `User` model, `UserRole`, password hashing (PBKDF2 via ASP.NET Core Identity), repository, and unique email index exist. JWT bearer validation and the named authorization policies are wired in the API; registration, login, and token issuance are not implemented.
+Create a student account and identify the student on later requests. The `User` model, `UserRole`, password hashing (PBKDF2 via ASP.NET Core Identity), repository, unique email index, JWT bearer validation, named `StudentOnly`/`AdminOnly` policies, registration/login (`POST /api/auth/register`, `POST /api/auth/login`) with JWT access-token issuance, and bounded login-endpoint throttling are implemented.
+Create a student account and identify the student on later requests. The `User` model, `UserRole`, password hashing (PBKDF2 via ASP.NET Core Identity), repository, unique email index, JWT bearer validation, named `StudentOnly`/`AdminOnly` policies, and registration/login (`POST /api/auth/register`, `POST /api/auth/login`) with JWT access-token issuance are implemented.
 
 ## 2. Database & Domain Contract (Owned by DB/Domain Team)
 
@@ -16,7 +17,7 @@ Create a student account and identify the student on later requests. The `User` 
 | User | Email | `string` | No | Initialized to `string.Empty`; required, max 256, unique `NOCASE` index, non-blank check |
 | User | PasswordHash | `string` | No | Required, non-blank check; PBKDF2 hash produced by `IPasswordHasher`, never a raw password |
 | User | Role | `UserRole` | No | Defaults to `Student` (1); values `Student`/`Instructor`/`Admin` |
-| User | JoinedAt | `DateTime` | No | No database default configured; registration sets server UTC (target) |
+| User | JoinedAt | `DateTime` | No | No database default configured; registration sets server UTC |
 
 `CreatedAt` is the technical row-creation timestamp inherited from `BaseEntity`. `JoinedAt` is the business timestamp for when the student joined the platform; it may match `CreatedAt` for self-registration, but it remains a separate field so imports or backfilled accounts can preserve the actual join date.
 
@@ -30,7 +31,13 @@ Create a student account and identify the student on later requests. The `User` 
 ### Repository Interface
 
 ```csharp
-public interface IUserRepository : IRepository<User> { }
+public interface IUserRepository : IRepository<User>
+{
+    Task<(IReadOnlyList<User> Items, int TotalCount)> GetPagedAsync(int page, int pageSize, CancellationToken ct = default);
+    Task<bool> ExistsByEmailAsync(string normalizedEmail, Guid? excludeId = null, CancellationToken ct = default);
+    void Remove(User entity);
+    Task<User?> GetByEmailAsync(string email, CancellationToken ct = default);
+}
 ```
 
 ## 3. Application Contracts (Shared / Joint Ownership)
@@ -39,17 +46,22 @@ public interface IUserRepository : IRepository<User> { }
 
 | DTO | Type | Fields |
 |---|---|---|
-| `CreateUserRequest` | Input | `string Name`, `string Email` |
+| `RegisterRequestDTO` | Input | `string Name`, `string Email`, `string Password` |
+| `LoginRequestDTO` | Input | `string Email`, `string Password` |
+| `AuthTokenResponse` | Output | `string Token`, `DateTimeOffset ExpiresAt`, `UserResponse User` |
+| `AdminCreateUserRequest` | Input | `string Name`, `string Email`, `string Password`, `int Role` |
+| `UpdateUserRequest` | Input | `string Name`, `string Email`, `int Role` |
+| `CreateUserRequest` | Input | `string Name`, `string Email`; no HTTP route uses it |
 | `UserResponse` | Output | `Guid Id`, `string Name`, `string Email` |
+| `UserProfileResponse` | Output | `Guid Id`, `string Name`, `string Email`, `int Role`, `DateTime JoinedAt` |
 
-> The current `CreateUserRequest` contains only Name and Email. Login/register request and token-response DTOs do not exist.
+No response DTO carries a password or `PasswordHash`.
 
-### Planned authentication contracts
+### Authentication contracts
 
-- Add `RegisterRequest` with student profile fields plus password/credential input.
-- Add `LoginRequest` with email/username plus password.
-- Add `AuthTokenResponse` with access token, expiry, and basic user identity metadata. No refresh token in the MVP (Decision 1).
-- Add `IAuthService` to validate credentials, hash passwords, and issue/revoke tokens.
+- `IAuthService.RegisterAsync` trims the name, trims and lowercases the email, rejects a duplicate email with `409`, stores a PBKDF2 hash, and always assigns `Student`.
+- `IAuthService.LoginAsync` returns the same `401` for an unknown email and a wrong password. An unknown email is still checked against a throwaway hash, so response time does not reveal whether the account exists.
+- `IJwtTokenGenerator` signs the access token from `JwtOptions`, with the user id, role, and email as claims. There is no refresh token in the MVP (Decision 1).
 
 ### Password policy (Decided, MVP)
 
@@ -89,12 +101,23 @@ only their own profile; any attempt to modify another user must return `403`.
 ```csharp
 public interface IUserService
 {
-    Task<IReadOnlyList<UserResponse>> GetAllAsync();
-    Task<UserResponse> CreateAsync(CreateUserRequest request);
+    Task<IReadOnlyList<UserResponse>> GetAllAsync(CancellationToken ct = default);
+    Task<UserResponse> CreateAsync(CreateUserRequest request, CancellationToken ct = default);
+    Task<UserProfileResponse> GetByIdAsync(Guid id, CancellationToken ct = default);
+    Task<PagedResult<UserProfileResponse>> GetPagedAsync(int page = 1, int pageSize = 20, CancellationToken ct = default);
+    Task<UserProfileResponse> AdminCreateAsync(AdminCreateUserRequest request, CancellationToken ct = default);
+    Task<UserProfileResponse> UpdateAsync(Guid id, UpdateUserRequest request, CancellationToken ct = default);
+    Task DeleteAsync(Guid id, CancellationToken ct = default);
+}
+
+public interface IAuthService
+{
+    Task<AuthTokenResponse> RegisterAsync(RegisterRequestDTO request, CancellationToken ct = default);
+    Task<AuthTokenResponse> LoginAsync(LoginRequestDTO request, CancellationToken ct = default);
 }
 ```
 
-**Implementation status:** `UserService` methods are placeholders. No authentication service interface or identity-provider integration exists; JWT bearer validation is registered in the API.
+**Implementation status:** `AuthService` and the user-management methods behind `UsersController` are implemented. A route for a student to update their own profile does not exist yet.
 
 ## 4. API Endpoints Contract (Owned by API Team)
 
@@ -102,38 +125,41 @@ public interface IUserService
 
 | HTTP Method | Route | Request DTO | Response DTO | Status Codes |
 |---|---|---|---|---|
-| `POST` | `/api/auth/login` | — (none declared) | — (none declared) | Current action throws `NotImplementedException`; target `200`, `400`, `401` |
-| `GET` | `/api/users` | — | `UserResponse[]` (planned) | Throws domain `NotImplementedException` |
-| `GET` | `/api/users/{id}` | — | `UserResponse` (planned) | Planned: `200`, `404` |
-| `POST` | `/api/users` | `CreateUserRequest` (exists) | `UserResponse` (planned) | Throws domain `NotImplementedException`; the action currently takes no body |
-| `POST` | `/api/auth/register` | `RegisterRequest` (planned) | `AuthTokenResponse` or `UserResponse` (planned) | Planned: `201`, `400`, `409` |
-| `PUT` | `/api/users/{id}` | `UpdateUserRequest` (planned) | `UserResponse` (planned) | Planned: `200`, `400`, `403`, `404` |
-| `DELETE` | `/api/users/{id}` | — | — | Planned: `204`, `403`, `404` |
+| `POST` | `/api/auth/register` | `RegisterRequestDTO` | `AuthTokenResponse` | Implemented (`AllowAnonymous`): `201`, `400`, `409` |
+| `POST` | `/api/auth/login` | `LoginRequestDTO` | `AuthTokenResponse` | Implemented (`AllowAnonymous`): `200`, `400`, `401`, `413`, `429`; rate-limited per client IP and normalized email with `Retry-After` |
+| `GET` | `/api/users/me` | — | `UserProfileResponse` | Implemented (`[Authorize]`): `200`, `401`, `404` |
+| `GET` | `/api/users` | `page`, `pageSize` | `PagedResult<UserProfileResponse>` | Implemented (`AdminOnly`): `200`, `400`, `401`, `403` |
+| `GET` | `/api/users/{id}` | — | `UserProfileResponse` | Implemented (self or `AdminOnly`): `200`, `401`, `403`, `404` |
+| `POST` | `/api/users` | `AdminCreateUserRequest` | `UserProfileResponse` | Implemented (`AdminOnly`): `201`, `400`, `401`, `403`, `409` |
+| `PUT` | `/api/users/{id}` | `UpdateUserRequest` | `UserProfileResponse` | Implemented (`AdminOnly`): `200`, `400`, `401`, `403`, `404`, `409` |
+| `DELETE` | `/api/users/{id}` | — | — | Implemented (`AdminOnly`): `204`, `401`, `403`, `404`, `409` |
 
 ### Authentication and authorization rules
 
-- Password hashing is implemented through `IPasswordHasher`/`PasswordHasher`. Token validation is implemented with JWT bearer; credential validation and access-token issuance are still planned. The MVP needs login, access-token issuance, and token lifetime behavior. No refresh token in the MVP (Decision 1).
-- `GET /api/users/{id}` is a separate read contract from list/create and should throw `NotFoundException` when the user does not exist.
-- Critical user-management operations such as `PUT /api/users/{id}` and `DELETE /api/users/{id}` must be role-protected. A student should not update or delete arbitrary users.
+- `POST /api/auth/login` is protected by ASP.NET Core's built-in rate limiter, partitioned by client IP and normalized (trimmed, lowercase) email. The default limit is 5 attempts per 60-second window; rejected requests return `429 Too Many Requests` with `Retry-After`. The limit is endpoint-specific and configured under `LoginRateLimit`, which also caps the parsed request body (`MaxBodyBytes`, default 16 KiB) and email length (`MaxEmailLength`, default 256); oversized bodies return `413 Payload Too Large`. Malformed JSON is treated as an empty email partition rather than failing the request. Credential failures stay indistinguishable (`401`); the limiter must not add an account-existence signal.
+- Forwarded headers are disabled by default. A deployment behind a reverse proxy must enable `TrustedProxies:Enabled` and list the proxy addresses or networks under `KnownProxies`/`KnownNetworks`; `X-Forwarded-For` is ignored unless the immediate peer is explicitly trusted. Configure `ForwardLimit` to the proxy-chain length. With forwarding disabled, the limiter uses the direct connection address.
+- The built-in limiter state is per process. A multi-instance deployment needs sticky routing or a distributed limiter store; the current implementation does not share counters between API instances.
+- Password hashing (`IPasswordHasher`/`PasswordHasher`), credential validation, access-token issuance, and JWT bearer validation are implemented. No refresh token in the MVP (Decision 1).
+- `GET /api/users/{id}` is a separate read contract from list/create and throws `NotFoundException` when the user does not exist.
+- Critical user-management operations such as `PUT /api/users/{id}` and `DELETE /api/users/{id}` are `AdminOnly`. A student cannot update or delete any user.
 - Enforcement uses the `StudentOnly` and `AdminOnly` policies defined above. Attribute-level `[Authorize(Policy = "...")]` is preferred over manual role checks so the rule lives in one place.
-- The role model and JWT bearer validation are implemented; role claims are issued by the future login flow, and the named authorization policies are registered.
+- Issued tokens carry the role claim that the named policies check.
 
 ### Input Validation
 
-- No registration/login endpoint validation exists yet.
-- Email uniqueness and non-blank checks are implemented at the database boundary; email format validation and registration/login handling are not implemented.
+- `RegisterRequestValidator` and `LoginRequestValidator` run inside `AuthService`; a failure returns `400`.
+- Email is normalized to lowercase before the uniqueness check. The unique index still rejects a duplicate that races past it, as `409`.
 - Passwords must satisfy the password policy above; the raw password must never be logged or returned.
-- The `POST /api/users` action currently accepts no request parameter, even though `CreateUserRequest` exists.
-- Password hashing and the default `Student` role are decided; token issuance remains. Keep credentials out of response DTOs.
+- Credentials never appear in a response DTO.
 
 ## 5. Domain Exceptions
 
 | Exception | When Thrown |
 |---|---|
 | `NotFoundException` | User lookup by ID returns `null` |
-| `ValidationException` | Missing/invalid name, email, or password fields (planned) |
-| `ConflictException` | Duplicate email on registration (planned; unique index already rejects it) |
-| `NotImplementedException` | Remaining placeholder auth/user controller actions and service methods |
+| `ValidationException` | Missing/invalid name, email, or password fields |
+| `ConflictException` | Duplicate email on registration, admin create, or update |
+| `UnauthorizedException` | Unknown email or wrong password on login |
 
 ## Related external accounts and problems
 External account lifecycle is specified under Decision 33 and Feature 07.

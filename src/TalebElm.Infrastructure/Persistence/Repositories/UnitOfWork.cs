@@ -34,6 +34,8 @@ public class UnitOfWork : IUnitOfWork
 
     public IModuleProblemRepository ModuleProblems { get; }
     public IUserProblemCompletionRepository UserProblemCompletions { get; }
+    public IGitHubTaskRepository GitHubTasks { get; }
+    public ITaskVersionRepository TaskVersions { get; }
 
     public UnitOfWork(AppDbContext context, ILogger<UnitOfWork>? logger = null)
     {
@@ -52,6 +54,8 @@ public class UnitOfWork : IUnitOfWork
         UserExternalAccounts = new UserExternalAccountRepository(_context);
         ModuleProblems = new ModuleProblemRepository(_context);
         UserProblemCompletions = new UserProblemCompletionRepository(_context);
+        GitHubTasks = new GitHubTaskRepository(_context);
+        TaskVersions = new TaskVersionRepository(_context);
     }
 
     public async Task<int> SaveChangesAsync(CancellationToken ct = default)
