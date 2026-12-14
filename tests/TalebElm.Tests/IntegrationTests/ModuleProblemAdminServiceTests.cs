@@ -285,4 +285,42 @@ public class ModuleProblemAdminServiceTests : SqliteTestBase
         ClearTracker();
         Assert.Single(DbContext.Set<ModuleProblem>());
     }
+
+
+    [Fact]
+    public async Task Create_GitHubTaskProblem_UnknownTask_ThrowsValidationAndSavesNothing()
+    {
+        var (module, _) = await CreateModulesAsync();
+        var request = new ModuleProblemRequest("T", ProblemKind.GitHubTask, "rest-api", Guid.NewGuid(), 1);
+
+        await Assert.ThrowsAsync<ValidationException>(() => _sut.CreateAsync(module.Id, request));
+
+        Assert.Empty(DbContext.Set<ModuleProblem>());
+    }
+
+    [Fact]
+    public async Task Create_GitHubTaskProblem_InactiveTask_Succeeds()
+    {
+        // Decision 42: existence only, IsActive is not a veto.
+        var (module, _) = await CreateModulesAsync();
+        var task = new GitHubTask { Id = Guid.NewGuid(), TemplateRepository = "org/template", IsActive = false };
+        DbContext.Set<GitHubTask>().Add(task);
+        await SaveChangesAsync();
+        ClearTracker();
+        var request = new ModuleProblemRequest("T", ProblemKind.GitHubTask, "rest-api", task.Id, 1);
+
+        var response = await _sut.CreateAsync(module.Id, request);
+
+        Assert.Equal(task.Id, response.GitHubTaskId);
+    }
+
+    [Fact]
+    public async Task Update_ToAnUnknownGitHubTask_ThrowsValidation()
+    {
+        var (module, _) = await CreateModulesAsync();
+        var problem = await SeedProblemAsync(module.Id, 1);
+        var request = new ModuleProblemRequest("T", ProblemKind.GitHubTask, "rest-api", Guid.NewGuid(), 1);
+
+        await Assert.ThrowsAsync<ValidationException>(() => _sut.UpdateAsync(problem.Id, request));
+    }
 }

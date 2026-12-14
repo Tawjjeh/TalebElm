@@ -134,6 +134,19 @@ public class AdminModuleProblemsControllerTests : IClassFixture<TalebElmApiFacto
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Create_UnknownGitHubTask_Returns400()
+    {
+        using var client = _factory.CreateClient();
+        var request = new ModuleProblemRequest(
+            "Build a REST API", ProblemKind.GitHubTask, "rest-api", Guid.NewGuid(), NextOrder());
+
+        using var response = await client.SendAsync(Admin(
+            HttpMethod.Post, ModuleRoute(_factory.LockedModuleId), request));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     // ---- update --------------------------------------------------------
 
     [Fact]

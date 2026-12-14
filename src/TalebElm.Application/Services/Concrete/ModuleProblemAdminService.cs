@@ -4,6 +4,7 @@ using TalebElm.Application.Services.Abstraction;
 using TalebElm.Domain.Entities;
 using TalebElm.Domain.Exceptions;
 using TalebElm.Domain.Interfaces;
+using TalebElm.Domain.Enums;
 
 namespace TalebElm.Application.Services.Concrete;
 
@@ -27,6 +28,7 @@ public class ModuleProblemAdminService(
         CancellationToken ct = default)
     {
         await ValidateAsync(request, ct);
+        await EnsureGitHubTaskExistsAsync(request, ct);
         await EnsureModuleExistsAsync(moduleId, ct);
         await EnsureOrderIsFreeAsync(moduleId, request.Order, excludeProblemId: null, ct);
 
@@ -45,6 +47,7 @@ public class ModuleProblemAdminService(
         CancellationToken ct = default)
     {
         await ValidateAsync(request, ct);
+        await EnsureGitHubTaskExistsAsync(request, ct);
 
         var problem = await GetProblemAsync(problemId, ct);
         await EnsureOrderIsFreeAsync(problem.ModuleId, request.Order, problem.Id, ct);
@@ -87,6 +90,16 @@ public class ModuleProblemAdminService(
     {
         if (await unitOfWork.ModuleProblems.OrderExistsAsync(moduleId, order, excludeProblemId, ct))
             throw new ConflictException($"Order {order} is already used by another problem in this module.");
+    }
+
+    private async Task EnsureGitHubTaskExistsAsync(ModuleProblemRequest request, CancellationToken ct)
+    {
+        if (request.Kind != ProblemKind.GitHubTask)
+            return;
+
+        var taskId = request.GitHubTaskId!.Value;
+        if (await unitOfWork.GitHubTasks.GetByIdAsync(taskId, ct) is null)
+            throw new TalebElm.Domain.Exceptions.ValidationException($"GitHub task '{taskId}' does not exist.");
     }
 
     private static void Apply(ModuleProblem problem, ModuleProblemRequest request)

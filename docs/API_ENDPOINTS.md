@@ -51,6 +51,10 @@ This page separates routes currently declared in `TalebElm.Api` from the routes 
 | PUT | `/api/admin/tasks/{taskId}` | Admin-only (`AdminOnly`); updates a `GitHubTask` definition (`UpdateGitHubTaskRequest`); returns `200` with `GitHubTaskResponse`, `400` on validation errors, or `404` when not found. |
 | POST | `/api/admin/tasks/{taskId}/versions` | Admin-only (`AdminOnly`); creates a pinned `TaskVersion` release (`CreateTaskVersionRequest`) enforcing 40-char hex SHAs, unique `VersionTag`, and at most one `Active` version per task; returns `201`, `400`, `404`, or `409`. |
 | PUT | `/api/admin/tasks/{taskId}/versions/{versionId}` | Admin-only (`AdminOnly`); updates a `TaskVersion` release including status transitions (`UpdateTaskVersionRequest`) while enforcing unique `VersionTag` and at most one `Active` version per task; returns `200`, `400`, `404`, or `409`. |
+| GET | `/api/admin/modules/{moduleId}/problems` | Admin-only (`AdminOnly`); returns the Module's problems ordered by `Order` (`AdminModuleProblemResponse`); `404` when the Module is not found. |
+| POST | `/api/admin/modules/{moduleId}/problems` | Admin-only (`AdminOnly`); creates a `ModuleProblem` (`ModuleProblemRequest`) enforcing title/identifier lengths, `Order >= 1`, the `Kind` rules, and an existing `GitHubTask` for `GitHubTask` problems (existence only, Decision 42); returns `201` with `AdminModuleProblemResponse`, `400`, `404` for a missing Module, or `409` when the `Order` is already used in the Module. |
+| PUT | `/api/admin/problems/{problemId}` | Admin-only (`AdminOnly`); updates a `ModuleProblem` (`ModuleProblemRequest`) with the same rules; a problem never moves to another Module; returns `200` with `AdminModuleProblemResponse`, `400`, `404`, or `409` when the `Order` is already used. |
+| DELETE | `/api/admin/problems/{problemId}` | Admin-only (`AdminOnly`); deletes a `ModuleProblem`; returns `204`, `404`, or `409` when learners have completed it (the restrictive foreign key becomes `ConflictException`). |
 | POST | `/api/users/me/external-accounts/github/start` | Student-only (`StudentOnly`); returns `{ authorizeUrl }` containing a signed, single-use 10-minute OAuth `state` bound to the authenticated user (`GitHubOAuthStartResponse`); `401`, `404`, `409` if already linked, `503` if OAuth is not configured. |
 | GET | `/api/auth/github/callback` | Anonymous; validates and consumes the single-use `state` (`400` if missing/tampered/expired/reused), exchanges `code` via `IGitHubOAuthClient`, persists `UserExternalAccount` (`Platform = GitHub`, `ExternalNumericId`, `Handle`, `Status = Verified`, `VerifiedAtUtc`), discards the access token immediately without logging or storing it, and redirects (`302`) to the configured frontend URL (`409` on conflict, `503` on GitHub outage). |
 
@@ -102,7 +106,10 @@ Both lesson read routes are live and documented in section 1: `GET /api/modules/
 | GET | `/api/auth/github/callback` | OAuth code & state | Redirect (`302`) to frontend after linking immutable numeric GitHub id | 302, 400, 409, 503 |
 | POST | `/api/modules/{moduleId}/problems/verify` | None | Solves summary & module completion state | 200, 400, 401, 403, 429, 503 |
 | POST | `/api/module-problems/{moduleProblemId}/verify` | Verify task request (repoName) | Task completion response & unlock state | 200, 400, 401, 403, 429, 503 |
-| POST | `/api/admin/modules/{moduleId}/problems` | Problem creation DTO | Created problem DTO | 201, 400, 401, 403 |
+| GET | `/api/admin/modules/{moduleId}/problems` | None | Ordered module problems (admin shape) | 200, 401, 403, 404 |
+| POST | `/api/admin/modules/{moduleId}/problems` | Problem DTO | Created problem DTO | 201, 400, 401, 403, 404, 409 |
+| PUT | `/api/admin/problems/{problemId}` | Problem DTO | Updated problem DTO | 200, 400, 401, 403, 404, 409 |
+| DELETE | `/api/admin/problems/{problemId}` | None | None | 204, 401, 403, 404, 409 |
 | POST | `/api/admin/tasks` | Task creation DTO | Created task DTO | 201, 400, 401, 403 |
 
 ### Public Resource Hub
