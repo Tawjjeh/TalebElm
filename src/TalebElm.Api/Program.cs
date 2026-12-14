@@ -109,10 +109,9 @@ app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 app.UseTrustedProxyForwardedHeaders();
 app.UseMiddleware<LoginRateLimitKeyMiddleware>();
-app.UseRateLimiter();
-
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapControllers();
 
