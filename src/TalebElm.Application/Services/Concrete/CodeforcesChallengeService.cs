@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using TalebElm.Application.DTOs;
 using TalebElm.Application.Services.Abstraction;
 using TalebElm.Domain.Entities;
@@ -13,9 +14,11 @@ public sealed class CodeforcesChallengeService(
     TimeProvider? timeProvider = null) : ICodeforcesChallengeService
 {
     private const string TokenPrefix = "taleb-elm-verify-";
-    private const int HandleMaxLength = 64;
+    private const int HandleMinLength = 3;
+    private const int HandleMaxLength = 24;
     private const int TokenByteCount = 16;
     private static readonly TimeSpan ChallengeLifetime = TimeSpan.FromMinutes(15);
+    private static readonly Regex HandlePattern = new("^[A-Za-z0-9_.-]+$", RegexOptions.CultureInvariant);
 
     public async Task<ExternalAccountResponse> GenerateChallengeAsync(Guid userId, string handle, CancellationToken ct = default)
     {
@@ -71,8 +74,13 @@ public sealed class CodeforcesChallengeService(
             throw new ValidationException("A Codeforces handle is required.");
 
         var trimmed = handle.Trim();
-        if (trimmed.Length > HandleMaxLength)
-            throw new ValidationException($"A Codeforces handle must not exceed {HandleMaxLength} characters.");
+        if (trimmed.Length < HandleMinLength || trimmed.Length > HandleMaxLength)
+            throw new ValidationException(
+                $"A Codeforces handle must be between {HandleMinLength} and {HandleMaxLength} characters.");
+
+        if (!HandlePattern.IsMatch(trimmed))
+            throw new ValidationException(
+                "A Codeforces handle may only contain letters, digits, underscores, dots, and hyphens.");
 
         return trimmed;
     }

@@ -107,6 +107,7 @@ public class CodeforcesClientTests
 
     [Theory]
     [InlineData("")]
+    [InlineData("ab")]
     [InlineData("bad handle")]
     [InlineData("a/b")]
     [InlineData("a&handles=other")]
