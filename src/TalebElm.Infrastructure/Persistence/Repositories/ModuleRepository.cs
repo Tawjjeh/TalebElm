@@ -42,4 +42,7 @@ public class ModuleRepository(AppDbContext context) : IModuleRepository
             .OrderBy(m => m.Order)
             .FirstOrDefaultAsync(ct);
     }
+
+    public void Remove(Module entity)
+        => context.Modules.Remove(entity);
 }

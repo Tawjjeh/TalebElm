@@ -40,7 +40,7 @@ TalebElm helps a learner study software development through an ordered Track. Th
 | Area | Current code | MVP target |
 |---|---|---|
 | User identity | User name/email, `PasswordHash`, `Role`, and a user service | Registration and authentication before protected learner actions |
-| Track structure | Track, Module, Lesson entities; `TrackService` paging and creation; Module/Lesson read services; `GET /api/tracks` live | The remaining browse endpoints, wired to the existing services |
+| Track structure | Track, Module, Lesson entities; `TrackService` paging/creation/update/delete; `ModuleService` and `LessonService` authoring; `GET /api/tracks` and Admin Track/Module/Lesson write routes live | The remaining browse endpoints, wired to the existing services |
 | Lesson sources | Lesson text with `Type`, the `LessonResource` join to the shared `Resource`, and the live lesson read endpoints | Authoring and URL validation |
 | Enrollment | `TrackEnrollment` persistence and `TrackEnrollmentService.EnrollAsync`, which unlocks the first Module; no endpoint | An enroll endpoint and the progress endpoints |
 | Exams | `Exam`, `ExamQuestion`, `ExamOption`; `ExamService.SubmitAsync` grades on the server, records `Score` / `PassedExam`, and unlocks the next Module when both stored gates already hold | Admin authoring and controller wiring |
