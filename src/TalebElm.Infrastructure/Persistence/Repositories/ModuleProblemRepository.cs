@@ -51,4 +51,14 @@ public class ModuleProblemRepository(AppDbContext context) : IModuleProblemRepos
             pair => pair.Key,
             pair => (Total: pair.Value, Completed: completed.GetValueOrDefault(pair.Key)));
     }
+
+    public async Task<bool> OrderExistsAsync(Guid moduleId, int order, Guid? excludeProblemId = null, CancellationToken ct = default)
+        => await context.Set<ModuleProblem>()
+            .AsNoTracking()
+            .AnyAsync(problem => problem.ModuleId == moduleId
+                && problem.Order == order
+                && (excludeProblemId == null || problem.Id != excludeProblemId), ct);
+
+    public void Remove(ModuleProblem problem)
+        => context.Set<ModuleProblem>().Remove(problem);
 }

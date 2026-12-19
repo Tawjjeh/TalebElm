@@ -226,4 +226,59 @@ public class ModuleProblemRepositoryTests : SqliteTestBase
         Assert.Equal((Total: 2, Completed: 0), counts[module.Id]);
         Assert.False(counts.ContainsKey(moduleWithoutRequiredProblems.Id));
     }
+
+    [Fact]
+    public async Task OrderExistsAsync_WhenAnotherProblemUsesTheOrder_ReturnsTrue()
+    {
+        var (module, _) = await CreateModulesAsync();
+        DbContext.Set<ModuleProblem>().Add(NewProblem(module.Id, 1, isRequired: true));
+        await SaveChangesAsync();
+        ClearTracker();
+
+        var result = await _repository.OrderExistsAsync(module.Id, 1);
+
+        Assert.True(result);
+    }
+
+    [Fact]
+    public async Task OrderExistsAsync_ForAFreeOrderOrAnotherModule_ReturnsFalse()
+    {
+        var (module, otherModule) = await CreateModulesAsync();
+        DbContext.Set<ModuleProblem>().Add(NewProblem(otherModule.Id, 1, isRequired: true));
+        await SaveChangesAsync();
+        ClearTracker();
+
+        Assert.False(await _repository.OrderExistsAsync(module.Id, 1)); // same order, other module
+        Assert.False(await _repository.OrderExistsAsync(module.Id, 2)); // unused order
+    }
+
+    [Fact]
+    public async Task OrderExistsAsync_ExcludesTheProblemBeingUpdated()
+    {
+        var (module, _) = await CreateModulesAsync();
+        var problem = NewProblem(module.Id, 1, isRequired: true);
+        DbContext.Set<ModuleProblem>().Add(problem);
+        await SaveChangesAsync();
+        ClearTracker();
+
+        Assert.False(await _repository.OrderExistsAsync(module.Id, 1, excludeProblemId: problem.Id));
+        Assert.True(await _repository.OrderExistsAsync(module.Id, 1, excludeProblemId: Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task Remove_DeletesTheProblemOnSave()
+    {
+        var (module, _) = await CreateModulesAsync();
+        var problem = NewProblem(module.Id, 1, isRequired: true);
+        DbContext.Set<ModuleProblem>().Add(problem);
+        await SaveChangesAsync();
+
+        var tracked = await _repository.GetByIdAsync(problem.Id);
+        _repository.Remove(tracked!);
+        await SaveChangesAsync();
+        ClearTracker();
+
+        Assert.Null(await _repository.GetByIdAsync(problem.Id));
+
+    }
 }
