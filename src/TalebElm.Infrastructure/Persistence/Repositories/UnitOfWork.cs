@@ -37,6 +37,10 @@ public class UnitOfWork : IUnitOfWork
     public IGitHubTaskRepository GitHubTasks { get; }
     public ITaskVersionRepository TaskVersions { get; }
 
+    public IUserMilestoneProgressRepository UserMilestoneProgresses { get; }
+
+    public IProjectMilestoneRepository ProjectMilestones { get; }
+
     public UnitOfWork(AppDbContext context, ILogger<UnitOfWork>? logger = null)
     {
         _context = context;
@@ -56,6 +60,8 @@ public class UnitOfWork : IUnitOfWork
         UserProblemCompletions = new UserProblemCompletionRepository(_context);
         GitHubTasks = new GitHubTaskRepository(_context);
         TaskVersions = new TaskVersionRepository(_context);
+        UserMilestoneProgresses = new UserMilestoneProgressRepository(_context);
+        ProjectMilestones = new ProjectMilestoneRepository(_context);
     }
 
     public async Task<int> SaveChangesAsync(CancellationToken ct = default)

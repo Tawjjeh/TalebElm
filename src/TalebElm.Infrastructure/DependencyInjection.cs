@@ -40,6 +40,8 @@ public static class DependencyInjection
         services.AddScoped<IUserProblemCompletionRepository, UserProblemCompletionRepository>();
         services.AddScoped<IGitHubTaskRepository, GitHubTaskRepository>();
         services.AddScoped<ITaskVersionRepository, TaskVersionRepository>();
+        services.AddScoped<IUserMilestoneProgressRepository, UserMilestoneProgressRepository>();
+        services.AddScoped<IProjectMilestoneRepository, ProjectMilestoneRepository>();
 
         services.Configure<CodeforcesOptions>(configuration.GetSection(CodeforcesOptions.SectionName));
 
