@@ -48,9 +48,11 @@ the earlier one is reviewed first.
 
 ## For a regular reviewer
 
-`Asma-Elhadiedy` and `Mohammad-Metwally` review the non-sensitive pull requests. A workflow
-requests one of them automatically when a draft becomes ready, choosing the one with fewer
-open review requests. The request is a request for review, not an assignment of the work.
+`Asma-Elhadiedy`, `abdulla7mohamed`, and `abdulrahmanhossam` review the non-sensitive pull
+requests. A workflow requests one of them automatically when a pull request opens or a draft
+becomes ready, choosing the one with the fewest open review requests and never the author.
+Security and database pull requests go to a core reviewer (`abdulrahmanhossam` or
+`abdulla7mohamed`). The request is a request for review, not an assignment of the work.
 
 - Read the linked issue, the whole diff, and the checks.
 - Approve, or request changes with the blocking points in order and a concrete fix for each.
