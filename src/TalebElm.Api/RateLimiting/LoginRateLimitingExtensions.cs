@@ -28,6 +28,17 @@ public static class LoginRateLimitingExtensions
                 $"{LoginRateLimitOptions.SectionName}:MaxEmailLength must be between 1 and {LoginRateLimitOptions.MaxAllowedEmailLength}.")
             .ValidateOnStart();
 
+        services
+            .AddOptions<ModuleProblemVerificationRateLimitOptions>()
+            .Bind(configuration.GetSection(ModuleProblemVerificationRateLimitOptions.SectionName))
+            .Validate(
+                options => options.PermitLimit is > 0 and <= ModuleProblemVerificationRateLimitOptions.MaxPermitLimit,
+                $"{ModuleProblemVerificationRateLimitOptions.SectionName}:PermitLimit must be between 1 and {ModuleProblemVerificationRateLimitOptions.MaxPermitLimit}.")
+            .Validate(
+                options => options.WindowSeconds is > 0 and <= ModuleProblemVerificationRateLimitOptions.MaxWindowSeconds,
+                $"{ModuleProblemVerificationRateLimitOptions.SectionName}:WindowSeconds must be between 1 and {ModuleProblemVerificationRateLimitOptions.MaxWindowSeconds}.")
+            .ValidateOnStart();
+
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -49,13 +60,35 @@ public static class LoginRateLimitingExtensions
                     });
             });
 
+            options.AddPolicy<string>(ModuleProblemVerificationRateLimitOptions.PolicyName, httpContext =>
+            {
+                var limits = httpContext.RequestServices
+                    .GetRequiredService<IOptions<ModuleProblemVerificationRateLimitOptions>>()
+                    .Value;
+
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "anonymous",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = limits.PermitLimit,
+                        Window = TimeSpan.FromSeconds(limits.WindowSeconds),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            });
+
             options.OnRejected = (context, _) =>
             {
+                context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+
                 var limits = context.HttpContext.RequestServices
                     .GetRequiredService<IOptions<LoginRateLimitOptions>>()
                     .Value;
 
-                var retryAfter = TimeSpan.FromSeconds(limits.WindowSeconds);
+                var configuredRetryAfterSeconds = context.HttpContext.Request.Path.StartsWithSegments("/api/module-problems")
+                    ? context.HttpContext.RequestServices.GetRequiredService<IOptions<ModuleProblemVerificationRateLimitOptions>>().Value.WindowSeconds
+                    : limits.WindowSeconds;
+                var retryAfter = TimeSpan.FromSeconds(configuredRetryAfterSeconds);
                 if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var leaseRetryAfter))
                     retryAfter = leaseRetryAfter;
 
