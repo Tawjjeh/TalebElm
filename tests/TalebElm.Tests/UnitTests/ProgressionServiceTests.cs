@@ -295,6 +295,17 @@ public class ProgressionServiceTests
     }
 
     [Fact]
+    public async Task LockedCurrentProgress_ThrowsForbiddenAndDoesNotUnlockNext()
+    {
+        SetExam(true);
+        _currentProgress.IsUnlocked = false;
+        _currentProgress.PassedExam = true;
+
+        await Assert.ThrowsAsync<ForbiddenException>(RunAsync);
+        VerifyNothingWasCreated();
+    }
+
+    [Fact]
     public async Task MissingModule_ThrowsNotFound()
     {
         var missing = Guid.NewGuid();
