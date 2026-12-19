@@ -75,18 +75,51 @@ public class CodeforcesChallengeServiceTests
     }
 
     [Fact]
-    public async Task GenerateChallengeAsync_HandleLongerThan64_ThrowsValidationException()
+    public async Task GenerateChallengeAsync_HandleLongerThan24_ThrowsValidationException()
     {
         var fixture = new Fixture();
 
         await Assert.ThrowsAsync<ValidationException>(
-            () => fixture.Service.GenerateChallengeAsync(Guid.NewGuid(), new string('a', 65)));
+            () => fixture.Service.GenerateChallengeAsync(Guid.NewGuid(), new string('a', 25)));
+    }
+
+    [Theory]
+    [InlineData("ab")]
+    [InlineData("a")]
+    public async Task GenerateChallengeAsync_HandleShorterThan3_ThrowsValidationException(string handle)
+    {
+        var fixture = new Fixture();
+
+        await Assert.ThrowsAsync<ValidationException>(
+            () => fixture.Service.GenerateChallengeAsync(Guid.NewGuid(), handle));
+    }
+
+    [Theory]
+    [InlineData("bad handle")]
+    [InlineData("abc/def")]
+    [InlineData("abc@def")]
+    public async Task GenerateChallengeAsync_HandleWithInvalidCharacters_ThrowsValidationException(string handle)
+    {
+        var fixture = new Fixture();
+
+        await Assert.ThrowsAsync<ValidationException>(
+            () => fixture.Service.GenerateChallengeAsync(Guid.NewGuid(), handle));
     }
 
     [Fact]
-    public async Task GenerateChallengeAsync_HandleOfExactly64_Accepted()
+    public async Task GenerateChallengeAsync_HandleWithDotAndHyphen_Accepted()
     {
-        var handle = new string('a', 64);
+        var fixture = new Fixture();
+
+        var response = await fixture.Service.GenerateChallengeAsync(Guid.NewGuid(), "a.b-c_d");
+
+        Assert.Equal("a.b-c_d", response.Handle);
+    }
+
+    [Fact]
+    public async Task GenerateChallengeAsync_HandleOfExactly24_Accepted()
+    {
+        var handle = new string('a', 24);
         var fixture = new Fixture();
 
         var response = await fixture.Service.GenerateChallengeAsync(Guid.NewGuid(), handle);
