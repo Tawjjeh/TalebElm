@@ -54,6 +54,7 @@ public class DependencyResolutionTests
         Assert.NotNull(sp.GetRequiredService<IGitHubOAuthClient>());
         Assert.NotNull(sp.GetRequiredService<IResourceHubAdminService>());
         Assert.NotNull(sp.GetRequiredService<IGitHubIntegrityChecker>());
+        Assert.NotNull(sp.GetRequiredService<IGitHubTaskVerifier>());
         Assert.NotNull(sp.GetRequiredService<IPasswordHasher>());
     }
 

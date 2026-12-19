@@ -33,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<ICodeforcesChallengeService, CodeforcesChallengeService>();
         services.AddScoped<IGitHubOAuthService, GitHubOAuthService>();
         services.AddScoped<IGitHubIntegrityChecker, GitHubIntegrityChecker>();
+        services.AddScoped<IGitHubTaskVerifier, GitHubTaskVerifier>();
         services.AddScoped<IProgressionService, ProgressionService>();
         services.AddScoped<IGitHubTaskAdminService, GitHubTaskAdminService>();
         services.AddScoped<IModuleProblemService, ModuleProblemService>();
