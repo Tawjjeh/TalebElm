@@ -189,19 +189,21 @@ public class ResourceRepositoryTests : SqliteTestBase
     }
 
     [Fact]
-    public async Task GetForHealthCheckAsync_ReturnsOnlyApproved()
+    public async Task GetForHealthCheckAsync_ReturnsApprovedAndBroken_ButNotPendingOrRejected()
     {
         DbContext.Resources.AddRange(
             NewResource("Approved"),
             NewResource("Broken", ResourceStatus.Broken),
-            NewResource("Pending", ResourceStatus.PendingApproval));
+            NewResource("Pending", ResourceStatus.PendingApproval),
+            NewResource("Rejected", ResourceStatus.Rejected));
         await SaveChangesAsync();
         ClearTracker();
 
         var result = await _repository.GetForHealthCheckAsync();
 
-        Assert.Single(result);
-        Assert.Equal("Approved", result[0].Title);
+        Assert.Equal(
+            new[] { "Approved", "Broken" },
+            result.Select(r => r.Title).OrderBy(t => t).ToArray());
     }
 
     [Fact]
