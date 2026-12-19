@@ -26,7 +26,7 @@ public class ExamProgressionTests : SqliteTestBase
     public ExamProgressionTests()
     {
         _unitOfWork = new UnitOfWork(DbContext);
-        _sut = new ExamService(_unitOfWork, new CreateExamRequestValidator(), new ProgressionService(_unitOfWork));
+        _sut = new ExamService(_unitOfWork, new CreateExamRequestValidator(), new UpdateExamRequestValidator(), new UpdateExamQuestionRequestValidator(), new AddExamOptionRequestValidator(), new ProgressionService(_unitOfWork));
 
         _track = new Track { Name = "Backend", Description = "Backend track", Status = Domain.Enums.TrackStatus.Published };
         _firstModule = new Module { Track = _track, Title = "M1", Order = 1 };

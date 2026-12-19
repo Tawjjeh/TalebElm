@@ -122,7 +122,7 @@ public sealed class ExamServiceRetakeIntegrationTests : IAsyncLifetime
     {
         await using var ctx = new AppDbContext(_options);
         var unitOfWork = new UnitOfWork(ctx);
-        var service = new ExamService(unitOfWork, new CreateExamRequestValidator(), new ProgressionService(unitOfWork));
+        var service = new ExamService(unitOfWork, new CreateExamRequestValidator(), new UpdateExamRequestValidator(), new UpdateExamQuestionRequestValidator(), new AddExamOptionRequestValidator(), new ProgressionService(unitOfWork));
         return await service.SubmitAsync(_userId, new SubmitExamAnswersRequest(examId, answers));
     }
 

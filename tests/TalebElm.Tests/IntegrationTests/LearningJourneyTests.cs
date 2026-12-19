@@ -18,7 +18,7 @@ public sealed class LearningJourneyTests : SqliteTestBase
 
         var unitOfWork = new UnitOfWork(DbContext);
         var progression = new ProgressionService(unitOfWork);
-        var examService = new ExamService(unitOfWork, new CreateExamRequestValidator(), progression);
+        var examService = new ExamService(unitOfWork, new CreateExamRequestValidator(), new UpdateExamRequestValidator(), new UpdateExamQuestionRequestValidator(), new AddExamOptionRequestValidator(), progression);
         var enrollmentService = new TrackEnrollmentService(unitOfWork);
 
         await enrollmentService.EnrollAsync(seed.LearnerA.Id, seed.Track.Id);
