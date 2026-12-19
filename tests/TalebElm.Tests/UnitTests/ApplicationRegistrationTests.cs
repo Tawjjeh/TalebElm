@@ -32,6 +32,7 @@ public class ApplicationRegistrationTests
         services.AddScoped<IUnitOfWork>(_ => new Mock<IUnitOfWork>().Object);
         services.AddScoped<ICurrentUserService>(_ => new Mock<ICurrentUserService>().Object);
         services.AddSingleton<IJwtTokenGenerator>(_ => new Mock<IJwtTokenGenerator>().Object);
+        services.AddScoped<ICodeforcesClient>(_ => new Mock<ICodeforcesClient>().Object);
 
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();

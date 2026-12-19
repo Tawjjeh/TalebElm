@@ -10,6 +10,7 @@ namespace TalebElm.Application.Services.Concrete;
 
 public sealed class CodeforcesChallengeService(
     IUnitOfWork unitOfWork,
+    ICodeforcesClient codeforcesClient,
     TimeProvider? timeProvider = null) : ICodeforcesChallengeService
 {
     private const string TokenPrefix = "taleb-elm-verify-";
@@ -64,6 +65,53 @@ public sealed class CodeforcesChallengeService(
             ToDateTimeOffset(account.TokenExpiresAtUtc),
             ToDateTimeOffset(account.VerifiedAtUtc));
     }
+
+    public async Task<ExternalAccountResponse> VerifyHandleOwnershipAsync(Guid userId, CancellationToken ct = default)
+    {
+        var account = await unitOfWork.UserExternalAccounts
+            .GetByUserAndPlatformAsync(userId, ExternalPlatform.Codeforces, ct);
+        if (account is null)
+            throw new NotFoundException("No Codeforces account was found for this user.");
+
+        if (account.Status != AccountVerificationStatus.Pending)
+            throw new ConflictException("The Codeforces account is not awaiting verification.");
+
+        var now = (timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+        var token = account.VerificationToken;
+
+        // An empty token would match any profile ("abc".Contains("") is true), so it must be rejected here.
+        if (string.IsNullOrEmpty(token) || account.TokenExpiresAtUtc is not { } expiresAtUtc || expiresAtUtc <= now)
+            throw new ValidationException("The verification token has expired. Generate a new one.");
+
+        // Decision 31: call the external service before any write. An
+        // ExternalServiceUnavailableException propagates (503) with nothing changed.
+        var profile = await codeforcesClient.GetUserProfileAsync(account.Handle, ct);
+
+        var tokenFound = profile is not null
+            && (ContainsToken(profile.FirstName, token) || ContainsToken(profile.Organization, token));
+        if (!tokenFound)
+            throw new ValidationException("The verification token was not found in the Codeforces profile.");
+
+        account.Status = AccountVerificationStatus.Verified;
+        account.VerifiedAtUtc = now;
+        account.VerificationToken = null;
+        account.TokenExpiresAtUtc = null;
+
+        await unitOfWork.SaveChangesAsync(ct);
+
+        return new ExternalAccountResponse(
+            account.Id,
+            (int)account.Platform,
+            account.Handle,
+            (int)account.Status,
+            account.VerificationToken,
+            ToDateTimeOffset(account.TokenExpiresAtUtc),
+            ToDateTimeOffset(account.VerifiedAtUtc));
+    }
+
+    private static bool ContainsToken(string? field, string token)
+        => field is not null && field.Contains(token, StringComparison.Ordinal);
+
 
     private static string ValidateHandle(string? handle)
     {
