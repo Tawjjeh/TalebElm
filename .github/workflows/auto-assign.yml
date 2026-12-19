@@ -14,14 +14,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Assign reviewer via Round-Robin
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const pr = context.payload.pull_request;
             const { owner, repo } = context.repo;
 
-            // Skip if reviewers are already requested.
-            if ((pr.requested_reviewers || []).length > 0) {
+            // Skip if a person is already requested; bot reviewers such as Copilot do not count.
+            const humans = (pr.requested_reviewers || []).filter((u) => u.type !== 'Bot');
+            if (humans.length > 0) {
               core.info('PR already has requested reviewers; skipping.');
               return;
             }
@@ -59,7 +60,7 @@ jobs:
               files.some((f) => dbOrSecurityPatterns.some((rx) => rx.test(f.filename)));
 
             // Database/Security rotates 1-by-1 between core (Abdulrahman and Abdullah);
-            // everything else rotates 1-by-1 among regular maintainers.
+            // everything else rotates among the regular reviewers (Asma, Abdullah, and Abdulrahman).
             const rawPool = isDatabaseOrSecurity ? (cfg.core || []) : (cfg.regular || []);
             const pool = rawPool.filter((u) => lower(u) !== author && !never.has(lower(u)));
 
