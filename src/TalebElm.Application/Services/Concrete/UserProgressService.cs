@@ -43,24 +43,9 @@ public class UserProgressService : IUserProgressService
             .ToList();
     }
 
-    private async Task<IReadOnlyDictionary<Guid, (int Total, int Completed)>> GetRequiredProblemCountsAsync(
+    private Task<IReadOnlyDictionary<Guid, (int Total, int Completed)>> GetRequiredProblemCountsAsync(
         Guid userId, CancellationToken ct)
-    {
-        var problems = await _unitOfWork.ModuleProblems.GetAllAsync(ct);
-        var completions = await _unitOfWork.UserProblemCompletions.GetAllAsync(ct);
-
-        var completedProblemIds = completions
-            .Where(c => c.UserId == userId)
-            .Select(c => c.ModuleProblemId)
-            .ToHashSet();
-
-        return problems
-            .Where(p => p.IsRequired)
-            .GroupBy(p => p.ModuleId)
-            .ToDictionary(
-                g => g.Key,
-                g => (Total: g.Count(), Completed: g.Count(p => completedProblemIds.Contains(p.Id))));
-    }
+        => _unitOfWork.ModuleProblems.GetRequiredProblemCountsAsync(userId, ct);
 
     private static ProgressResponse ToResponse(
         UserProgress p,

@@ -44,6 +44,52 @@ public class ModuleProblemRepositoryTests : SqliteTestBase
             IsRequired = isRequired
         };
 
+    private async Task<User> CreateUserAsync(string email)
+    {
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            Name = "Learner",
+            Email = email,
+            PasswordHash = "hash",
+            JoinedAt = DateTime.UtcNow
+        };
+
+        DbContext.Users.Add(user);
+        await SaveChangesAsync();
+        return user;
+    }
+
+    private static UserProblemCompletion NewCompletion(User user, ModuleProblem problem)
+        => new(user.Id, problem, DateTime.UtcNow);
+
+    private async Task EnsureProgressAsync(User user, params Module[] modules)
+    {
+        var enrolled = new HashSet<Guid>();
+        foreach (var module in modules)
+        {
+            if (enrolled.Add(module.TrackId))
+            {
+                DbContext.TrackEnrollments.Add(new TrackEnrollment
+                {
+                    UserId = user.Id,
+                    TrackId = module.TrackId,
+                    EnrolledAt = DateTimeOffset.UtcNow
+                });
+            }
+
+            DbContext.UserProgresses.Add(new UserProgress
+            {
+                UserId = user.Id,
+                ModuleId = module.Id,
+                TrackId = module.TrackId,
+                IsUnlocked = true
+            });
+        }
+
+        await SaveChangesAsync();
+    }
+
     [Fact]
     public async Task GetByModuleAsync_ReturnsRequiredAndOptionalProblems()
     {
@@ -119,5 +165,65 @@ public class ModuleProblemRepositoryTests : SqliteTestBase
         var result = await _repository.CountRequiredAsync(Guid.NewGuid());
 
         Assert.Equal(0, result);
+    }
+
+    [Fact]
+    public async Task GetRequiredProblemCountsAsync_ScopesRequiredTotalsAndCompletionsToOneLearnerAndModule()
+    {
+        var (firstModule, secondModule) = await CreateModulesAsync();
+        var learnerA = await CreateUserAsync("learner-a@test.com");
+        var learnerB = await CreateUserAsync("learner-b@test.com");
+
+        var required1 = NewProblem(firstModule.Id, 1, isRequired: true);
+        var required2 = NewProblem(firstModule.Id, 2, isRequired: true);
+        var optional = NewProblem(firstModule.Id, 3, isRequired: false);
+        var otherModuleRequired = NewProblem(secondModule.Id, 1, isRequired: true);
+
+        DbContext.Set<ModuleProblem>().AddRange(required1, required2, optional, otherModuleRequired);
+        await SaveChangesAsync();
+
+        await EnsureProgressAsync(learnerA, firstModule, secondModule);
+        await EnsureProgressAsync(learnerB, firstModule, secondModule);
+
+        DbContext.UserProblemCompletions.AddRange(
+            NewCompletion(learnerA, required1),
+            NewCompletion(learnerA, optional),
+            NewCompletion(learnerA, otherModuleRequired),
+            NewCompletion(learnerB, required1),
+            NewCompletion(learnerB, required2),
+            NewCompletion(learnerB, otherModuleRequired));
+        await SaveChangesAsync();
+        ClearTracker();
+
+        var learnerACounts = await _repository.GetRequiredProblemCountsAsync(learnerA.Id);
+        var learnerBCounts = await _repository.GetRequiredProblemCountsAsync(learnerB.Id);
+
+        // Optional problems and the other learner's completions are excluded.
+        Assert.Equal((Total: 2, Completed: 1), learnerACounts[firstModule.Id]);
+        Assert.Equal((Total: 1, Completed: 1), learnerACounts[secondModule.Id]);
+
+        Assert.Equal((Total: 2, Completed: 2), learnerBCounts[firstModule.Id]);
+        Assert.Equal((Total: 1, Completed: 1), learnerBCounts[secondModule.Id]);
+    }
+
+    [Fact]
+    public async Task GetRequiredProblemCountsAsync_WhenLearnerHasNoCompletions_ReturnsZeroCompletedAndOmitsModulesWithoutRequiredProblems()
+    {
+        var (module, moduleWithoutRequiredProblems) = await CreateModulesAsync();
+        var learner = await CreateUserAsync("no-completions@test.com");
+
+        DbContext.Set<ModuleProblem>().AddRange(
+            NewProblem(module.Id, 1, isRequired: true),
+            NewProblem(module.Id, 2, isRequired: true),
+            NewProblem(moduleWithoutRequiredProblems.Id, 1, isRequired: false));
+        await SaveChangesAsync();
+
+        await EnsureProgressAsync(learner, module, moduleWithoutRequiredProblems);
+        ClearTracker();
+
+        var counts = await _repository.GetRequiredProblemCountsAsync(learner.Id);
+
+        Assert.Equal((Total: 2, Completed: 0), counts[module.Id]);
+        Assert.False(counts.ContainsKey(moduleWithoutRequiredProblems.Id));
     }
 }
