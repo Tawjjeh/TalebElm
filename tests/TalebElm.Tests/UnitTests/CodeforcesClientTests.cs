@@ -113,6 +113,7 @@ public class CodeforcesClientTests
     [InlineData("a&handles=other")]
     [InlineData("a?b")]
     [InlineData("../x")]
+    [InlineData("tourist\n")]
     [InlineData("this_handle_is_way_too_long_to_be_valid")]
     public async Task GetUserProfileAsync_RejectsInvalidHandle_BeforeSendingRequest(string handle)
     {
@@ -227,12 +228,14 @@ public class CodeforcesClientTests
         Assert.Null(handler.LastRequest);
     }
 
-    [Fact]
-    public async Task GetUserSubmissionsAsync_RejectsInvalidHandle()
+    [Theory]
+    [InlineData("bad handle")]
+    [InlineData("tourist\n")]
+    public async Task GetUserSubmissionsAsync_RejectsInvalidHandle(string handle)
     {
         var (client, handler) = Create(_ => Json("{}"));
 
-        await Assert.ThrowsAnyAsync<ArgumentException>(() => client.GetUserSubmissionsAsync("bad handle", 1, 10));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => client.GetUserSubmissionsAsync(handle, 1, 10));
         Assert.Null(handler.LastRequest);
     }
 }

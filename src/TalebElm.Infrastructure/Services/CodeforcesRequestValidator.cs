@@ -7,7 +7,7 @@ internal static partial class CodeforcesRequestValidator
     public const int MinHandleLength = 3;
     public const int MaxHandleLength = 24;
 
-    [GeneratedRegex("^[A-Za-z0-9_.-]+$")]
+    [GeneratedRegex(@"^[A-Za-z0-9_.-]+\z")]
     private static partial Regex HandlePattern();
 
     public static void ValidateHandle(string handle)
