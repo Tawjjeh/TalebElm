@@ -15,7 +15,7 @@ This page separates routes currently declared in `TalebElm.Api` from the routes 
 | POST | `/api/users` | `AdminOnly`; creates a user with PBKDF2-hashed password and role (`201`, `400`, `401`, `403`, `409`). |
 | PUT | `/api/users/{id}` | `AdminOnly`; updates name, normalized email, and role (`200`, `400`, `401`, `403`, `404`, `409`). |
 | DELETE | `/api/users/{id}` | `AdminOnly`; deletes a user when no enrollments or progress exist (`204`, `401`, `403`, `404`, `409`). |
-| GET | `/api/tracks` | Returns paged published tracks (`PagedTracksResponse`) with `page` and `pageSize` query params; validates pagination rules. |
+| GET | `/api/tracks` | `StudentOnly`; returns paged published tracks (`PagedTracksResponse`) with `page` and `pageSize` query params; validates pagination rules. Returns `401` without a token. |
 | GET | `/api/hub/technologies` | Public, anonymous; returns top-level categories. |
 | GET | `/api/hub/technologies/{**slugPath}` | Public, anonymous; resolves nested technology paths and returns children plus approved resources. |
 | GET | `/api/hub/topics/{id}/resources` | Public, anonymous; returns approved resources for a technology/topic, with paging and filters. |
