@@ -15,7 +15,7 @@ This page separates routes currently declared in `TalebElm.Api` from the routes 
 | POST | `/api/users` | `AdminOnly`; creates a user with PBKDF2-hashed password and role (`201`, `400`, `401`, `403`, `409`). |
 | PUT | `/api/users/{id}` | `AdminOnly`; updates name, normalized email, and role (`200`, `400`, `401`, `403`, `404`, `409`). |
 | DELETE | `/api/users/{id}` | `AdminOnly`; deletes a user when no enrollments or progress exist (`204`, `401`, `403`, `404`, `409`). |
-| GET | `/api/tracks` | Returns paged published tracks (`PagedTracksResponse`) with `page` and `pageSize` query params; validates pagination rules. |
+| GET | `/api/tracks` | `StudentOnly`; returns paged published tracks (`PagedTracksResponse`) with `page` and `pageSize` query params; validates pagination rules. Returns `401` without a token. |
 | GET | `/api/hub/technologies` | Public, anonymous; returns top-level categories. |
 | GET | `/api/hub/technologies/{**slugPath}` | Public, anonymous; resolves nested technology paths and returns children plus approved resources. |
 | GET | `/api/hub/topics/{id}/resources` | Public, anonymous; returns approved resources for a technology/topic, with paging and filters. |
@@ -68,7 +68,7 @@ When the API runs with `ASPNETCORE_ENVIRONMENT=Development`, Swagger UI is serve
 |---|---|---|---|---|
 | POST | `/api/auth/register` | Registration request with name, email, password | User/profile response and auth result | 201, 400, 409 |
 | POST | `/api/auth/login` | `LoginRequestDTO` | Token response | 200, 400, 401, 413, 429 |
-| GET | `/api/tracks` | Query params: `page` (default 1), `pageSize` (default 20, max 100) | `PagedTracksResponse` with published Track summaries | 200, 400 |
+| GET | `/api/tracks` | Query params: `page` (default 1), `pageSize` (default 20, max 100) | `PagedTracksResponse` with published Track summaries; requires the `StudentOnly` policy | 200, 400, 401 |
 | GET | `/api/tracks/{trackId}` | None | Track detail with ordered Modules | 200, 404 |
 | POST | `/api/tracks/{trackId}/enrollment` | None; Student comes from auth | Enrollment response | 201, 401, 404, 409 |
 
